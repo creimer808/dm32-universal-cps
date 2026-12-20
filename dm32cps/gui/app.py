@@ -5,31 +5,30 @@ from __future__ import annotations
 import argparse
 import sys
 
+from PySide6.QtCore import QSettings
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from .. import APP_NAME, __version__
 from .main_window import MainWindow
-from .theme import build_palette, build_stylesheet
+from .theme import ThemeManager
 
 
-def apply_theme(app: QApplication) -> None:
+def apply_theme(app: QApplication, settings: QSettings | None = None,
+                manager: ThemeManager | None = None) -> None:
     app.setStyle("Fusion")
-    app.setPalette(build_palette())
     font = app.font()
     base_pt = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
     app.setProperty("dm32cps_base_pt", base_pt)
     ui_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
-    mono_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
-    app.setStyleSheet(build_stylesheet(
-        base_pt=base_pt,
-        ui_family=ui_family or "Adwaita Sans",
-        mono_family=mono_family or "monospace",
-    ))
-    if not ui_family:
-        return
-    font.setFamily(ui_family)
-    app.setFont(font)
+    if ui_family:
+        font.setFamily(ui_family)
+        app.setFont(font)
+    if manager is None:
+        if settings is None:
+            settings = QSettings("dm32cps", "dm32cps")
+        manager = ThemeManager(settings=settings)
+    manager.apply(app)
 
 
 def main(argv: list[str] | None = None) -> int:

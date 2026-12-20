@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import colorsys
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
 
-from PySide6.QtGui import QColor, QPalette
+from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt, Signal
+from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
 
 ASSETS_DIR = Path(__file__).with_name("assets")
@@ -30,29 +36,29 @@ def ui_scale() -> float:
     return max(1.0, base_point_size() / 11.0)
 
 # Semantic colour roles. Contrast for text roles against window/surface and
-# input boundaries is checked in tests/test_gui_redesign.py.
+# input boundaries is checked in tests/test_gui_redesign.py and tests/test_theme.py.
 DARK = {
-    "window": "#0e1318",
-    "surface": "#121921",
-    "raised": "#17212b",
-    "input": "#0a0f14",
-    "hover": "#223140",
-    "pressed": "#131c24",
-    "border": "#273442",
-    "border_strong": "#52687e",
-    "text": "#e8eef5",
-    "text_secondary": "#b6c3d1",
-    "muted": "#8e9dad",
-    "disabled": "#5f6e7e",
-    "accent": "#2dd4bf",
-    "primary": "#0f766e",
-    "primary_hover": "#12746d",
-    "primary_pressed": "#0b5f59",
-    "primary_text": "#f0fdfa",
-    "selection": "#173f57",
-    "selection_inactive": "#1d2a36",
-    "selection_text": "#eef8ff",
-    "focus": "#7de3d6",
+    "window": "#141416",
+    "surface": "#1c1c1f",
+    "raised": "#27272b",
+    "input": "#0f0f11",
+    "hover": "#323236",
+    "pressed": "#202024",
+    "border": "#38383d",
+    "border_strong": "#77777f",
+    "text": "#f2f2f4",
+    "text_secondary": "#c6c6cc",
+    "muted": "#9a9aa2",
+    "disabled": "#67676e",
+    "accent": "#60a5fa",
+    "primary": "#2563eb",
+    "primary_hover": "#1d4ed8",
+    "primary_pressed": "#1e40af",
+    "primary_text": "#ffffff",
+    "selection": "#253c5c",
+    "selection_inactive": "#2a2a2f",
+    "selection_text": "#f4f8ff",
+    "focus": "#93c5fd",
     "danger": "#f87171",
     "danger_text": "#fecaca",
     "danger_bg": "#3a1a1d",
@@ -60,12 +66,265 @@ DARK = {
     "danger_border": "#7f1d1d",
     "warning": "#fbbf24",
     "warning_bg": "#33280f",
+    "warning_text": "#fde68a",
     "warning_border": "#786022",
     "success": "#4ade80",
     "info": "#7dd3fc",
-    "notice_bg": "#12303a",
-    "notice_border": "#2a5d6c",
+    "notice_bg": "#1e2c33",
+    "notice_border": "#35515c",
+    "mode_digital": "#60a5fa",
+    "mode_analog": "#fbbf24",
 }
+
+LIGHT = {
+    "window": "#f4f4f1",
+    "surface": "#fbfbf9",
+    "raised": "#ffffff",
+    "input": "#ffffff",
+    "hover": "#ebebe7",
+    "pressed": "#e1e1dc",
+    "border": "#d4d4ce",
+    "border_strong": "#767670",
+    "text": "#1b1b1a",
+    "text_secondary": "#3c3c39",
+    "muted": "#5e5e59",
+    "disabled": "#9a9a94",
+    "accent": "#2563eb",
+    "primary": "#1d4ed8",
+    "primary_hover": "#1e40af",
+    "primary_pressed": "#1e3a8a",
+    "primary_text": "#ffffff",
+    "selection": "#cfe0fb",
+    "selection_inactive": "#e8e8e4",
+    "selection_text": "#101828",
+    "focus": "#2563eb",
+    "danger": "#b91c1c",
+    "danger_text": "#7f1d1d",
+    "danger_bg": "#fee2e2",
+    "danger_hover": "#fecaca",
+    "danger_border": "#b91c1c",
+    "warning": "#b45309",
+    "warning_bg": "#fef3c7",
+    "warning_text": "#78350f",
+    "warning_border": "#d97706",
+    "success": "#15803d",
+    "info": "#0369a1",
+    "notice_bg": "#e0f2fe",
+    "notice_border": "#7dd3fc",
+    "mode_digital": "#1d4ed8",
+    "mode_analog": "#b45309",
+}
+
+_HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
+_MAX_SCHEME_BYTES = 64 * 1024
+_BASE_DICTS = {"light": LIGHT, "dark": DARK}
+
+
+@dataclass(frozen=True)
+class Scheme:
+    name: str
+    base: str  # "light" | "dark"
+    accent: str
+    overrides: dict[str, str] = field(default_factory=dict)
+
+
+BUILTIN_SCHEMES: tuple[Scheme, ...] = (
+    Scheme("Default", "dark", "#60a5fa"),
+    Scheme("Teal", "dark", "#2dd4bf"),
+    Scheme("Amber", "dark", "#f59e0b"),
+    Scheme("Green", "dark", "#22c55e"),
+    Scheme("Violet", "dark", "#a78bfa"),
+    Scheme(
+        "High contrast", "dark", "#f8fafc",
+        {
+            "danger_text": "#ffffff",
+            "danger_bg": "#a4161a",
+            "warning_text": "#111111",
+            "warning_bg": "#facc15",
+        },
+    ),
+)
+_BUILTIN_NAMES = frozenset(s.name for s in BUILTIN_SCHEMES)
+_VALID_MODES = frozenset({"system", "light", "dark"})
+
+
+def _is_hex(value: object) -> bool:
+    return isinstance(value, str) and _HEX_RE.fullmatch(value) is not None
+
+
+def _validate_scheme(scheme: Scheme) -> None:
+    if not isinstance(scheme, Scheme):
+        raise ValueError("Scheme must be a Scheme value.")
+    if (not isinstance(scheme.name, str) or not 1 <= len(scheme.name) <= 40
+            or not all(ch.isprintable() for ch in scheme.name)):
+        raise ValueError("Scheme name must be 1 to 40 printable characters.")
+    if scheme.base not in _BASE_DICTS:
+        raise ValueError("Scheme base must be 'light' or 'dark'.")
+    if not _is_hex(scheme.accent):
+        raise ValueError(f"Invalid accent color: {scheme.accent!r}. Use #rrggbb.")
+    if not isinstance(scheme.overrides, dict):
+        raise ValueError("Scheme overrides must be a JSON object.")
+    for key, value in scheme.overrides.items():
+        if not isinstance(key, str) or key not in DARK:
+            raise ValueError(f"Unknown color override: {key!r}.")
+        if not _is_hex(value):
+            raise ValueError(f"Invalid color for override {key}: {value!r}. Use #rrggbb.")
+
+
+def _parse_hex(value: str) -> tuple[float, float, float]:
+    raw = value.lstrip("#")
+    return tuple(int(raw[i:i + 2], 16) / 255.0 for i in (0, 2, 4))  # type: ignore[return-value]
+
+
+def _to_hex(r: float, g: float, b: float) -> str:
+    return "#%02x%02x%02x" % tuple(
+        max(0, min(255, round(channel * 255))) for channel in (r, g, b)
+    )
+
+
+def _luminance(value: str) -> float:
+    def linear(c: float) -> float:
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+    r, g, b = (linear(c) for c in _parse_hex(value))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def _contrast(a: str, b: str) -> float:
+    high, low = sorted((_luminance(a), _luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def _with_lightness(value: str, lightness: float) -> str:
+    r, g, b = _parse_hex(value)
+    hue, _old_l, sat = colorsys.rgb_to_hls(r, g, b)
+    return _to_hex(*colorsys.hls_to_rgb(hue, max(0.0, min(1.0, lightness)), sat))
+
+
+def _ensure_contrast(fg: str, bg: str, floor: float, prefer: str) -> str:
+    """Nudge a color's lightness until it meets a contrast floor against bg."""
+    if _contrast(fg, bg) >= floor:
+        return fg
+    r, g, b = _parse_hex(fg)
+    _hue, lightness, _sat = colorsys.rgb_to_hls(r, g, b)
+    step = 0.01
+    for i in range(1, 101):
+        offsets = (i * step, -i * step) if prefer == "lighter" else (-i * step, i * step)
+        for delta in offsets:
+            candidate_lightness = lightness + delta
+            if 0.0 <= candidate_lightness <= 1.0:
+                candidate = _with_lightness(fg, candidate_lightness)
+                if _contrast(candidate, bg) >= floor:
+                    return candidate
+    return "#ffffff" if _contrast("#ffffff", bg) >= floor else "#000000"
+
+
+def _shift_lightness(value: str, delta: float) -> str:
+    r, g, b = _parse_hex(value)
+    _hue, lightness, _sat = colorsys.rgb_to_hls(r, g, b)
+    return _with_lightness(value, lightness + delta)
+
+
+def _mix(a: str, b: str, weight: float) -> str:
+    ra, ga, ba = _parse_hex(a)
+    rb, gb, bb = _parse_hex(b)
+    return _to_hex(
+        ra * weight + rb * (1.0 - weight),
+        ga * weight + gb * (1.0 - weight),
+        ba * weight + bb * (1.0 - weight),
+    )
+
+
+def derive_colors(scheme: Scheme, base: str) -> dict[str, str]:
+    """Derive a complete palette for a scheme on the requested base."""
+    _validate_scheme(scheme)
+    if base not in _BASE_DICTS:
+        raise ValueError("Base must be 'light' or 'dark'.")
+    colors = dict(_BASE_DICTS[base])
+    light_base = base == "light"
+    accent_pref = "darker" if light_base else "lighter"
+    accent = _ensure_contrast(scheme.accent, colors["surface"], 3.0, accent_pref)
+    focus = _ensure_contrast(accent, colors["input"], 3.0, accent_pref)
+
+    primary_text = colors["primary_text"]
+    primary_pref = "darker" if _luminance(primary_text) > 0.5 else "lighter"
+    hover_delta = -0.05 if primary_pref == "darker" else 0.05
+    primary = _ensure_contrast(accent, primary_text, 4.5, primary_pref)
+    primary_hover = _ensure_contrast(
+        _shift_lightness(primary, hover_delta), primary_text, 4.5, primary_pref)
+    primary_pressed = _ensure_contrast(
+        _shift_lightness(primary, hover_delta * 1.6), primary_text, 4.5, primary_pref)
+
+    selection_text = colors["selection_text"]
+    selection_pref = "darker" if _luminance(selection_text) > 0.5 else "lighter"
+    selection = _mix(accent, colors["surface"], 0.30 if not light_base else 0.25)
+    selection = _ensure_contrast(selection, selection_text, 4.5, selection_pref)
+
+    colors.update({
+        "accent": accent,
+        "primary": primary,
+        "primary_hover": primary_hover,
+        "primary_pressed": primary_pressed,
+        "selection": selection,
+        "focus": focus,
+        "link": accent,
+    })
+    for key, value in scheme.overrides.items():
+        colors[key] = value
+    return colors
+
+
+def parse_scheme_json(data: bytes) -> Scheme:
+    """Strictly parse an imported scheme file; raises ValueError on bad input."""
+    if not isinstance(data, (bytes, bytearray)):
+        raise ValueError("Scheme file must be bytes.")
+    if len(data) > _MAX_SCHEME_BYTES:
+        raise ValueError("Scheme file is too large (limit 64 KiB).")
+    try:
+        text = bytes(data).decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError("Scheme file is not valid UTF-8 text.") from exc
+    try:
+        payload = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Scheme file is not valid JSON: {exc.msg}.") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("Scheme file must contain a JSON object.")
+    unknown_fields = set(payload) - {"name", "base", "accent", "overrides"}
+    if unknown_fields:
+        raise ValueError(f"Unknown scheme field: {sorted(unknown_fields)[0]}.")
+    name = payload.get("name")
+    if (not isinstance(name, str) or not 1 <= len(name) <= 40
+            or not all(ch.isprintable() for ch in name)):
+        raise ValueError("Scheme name must be 1 to 40 printable characters.")
+    base = payload.get("base")
+    if base not in _BASE_DICTS:
+        raise ValueError("Scheme base must be 'light' or 'dark'.")
+    accent = payload.get("accent")
+    if not _is_hex(accent):
+        raise ValueError("Scheme accent must be a #rrggbb color.")
+    raw_overrides = payload.get("overrides", {})
+    if not isinstance(raw_overrides, dict):
+        raise ValueError("Scheme overrides must be a JSON object.")
+    overrides: dict[str, str] = {}
+    for key, value in raw_overrides.items():
+        if not isinstance(key, str) or key not in DARK:
+            raise ValueError(f"Unknown color override: {key!r}.")
+        if not _is_hex(value):
+            raise ValueError(f"Invalid color for override {key}. Use #rrggbb.")
+        overrides[key] = value
+    return Scheme(name=name, base=base, accent=accent, overrides=overrides)
+
+
+def scheme_to_json(scheme: Scheme) -> bytes:
+    _validate_scheme(scheme)
+    payload = {
+        "name": scheme.name,
+        "base": scheme.base,
+        "accent": scheme.accent,
+        "overrides": dict(scheme.overrides),
+    }
+    return (json.dumps(payload, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
 # Spacing rhythm shared by layouts (logical pixels).
 SPACE = {"xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24}
@@ -203,7 +462,7 @@ QFrame#WarningCallout {{
     border: 1px solid {c["warning_border"]};
     border-radius: 6px;
 }}
-QFrame#WarningCallout QLabel {{ color: #fde68a; }}
+QFrame#WarningCallout QLabel {{ color: {c["warning_text"]}; }}
 
 QToolBar {{
     background: {c["surface"]};
@@ -544,3 +803,253 @@ QToolTip {{
     padding: 5px 7px;
 }}
 """
+
+
+class ThemeManager(QObject):
+    """Owns the active color scheme and applies it to the application."""
+
+    changed = Signal()
+    _instance: "ThemeManager | None" = None
+
+    def __init__(self, settings: QSettings | None = None,
+                 themes_dir: str | Path | None = None,
+                 parent: QObject | None = None):
+        super().__init__(parent)
+        previous = ThemeManager._instance
+        if previous is not None and previous is not self:
+            previous._detach()
+        ThemeManager._instance = self
+        self._settings = settings if settings is not None else QSettings("dm32cps", "dm32cps")
+        if themes_dir is None:
+            config_dir = QStandardPaths.writableLocation(
+                QStandardPaths.StandardLocation.AppConfigLocation)
+            themes_dir = Path(config_dir or str(Path.home() / ".config")) / "themes"
+        self._themes_dir = Path(themes_dir)
+        self._user_schemes: dict[str, Scheme] = {}
+        self._user_paths: dict[str, Path] = {}
+        self._load_user_schemes()
+
+        saved_mode = str(self._settings.value("appearance/mode", "system") or "system")
+        self._mode = saved_mode if saved_mode in _VALID_MODES else "system"
+        saved_scheme = str(self._settings.value("appearance/scheme", "Default") or "Default")
+        if saved_scheme not in {scheme.name for scheme in self.schemes()}:
+            saved_scheme = "Default"
+        self._scheme_name = saved_scheme
+        self._app: QApplication | None = None
+        self._style_hints = None
+        self._system_base: str | None = self._read_system_base()
+        if QGuiApplication.instance() is not None:
+            try:
+                hints = QGuiApplication.styleHints()
+                hints.colorSchemeChanged.connect(self._on_color_scheme_changed)
+                self._style_hints = hints
+            except (RuntimeError, TypeError):
+                self._style_hints = None
+        self._colors = derive_colors(self.current_scheme(), self.effective_base())
+
+    @classmethod
+    def instance(cls) -> "ThemeManager":
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def _detach(self) -> None:
+        hints = self._style_hints
+        self._style_hints = None
+        if hints is not None:
+            try:
+                hints.colorSchemeChanged.disconnect(self._on_color_scheme_changed)
+            except (RuntimeError, TypeError):
+                pass
+
+    @staticmethod
+    def _read_system_base() -> str | None:
+        if QGuiApplication.instance() is None:
+            return None
+        try:
+            color_scheme = QGuiApplication.styleHints().colorScheme()
+        except (RuntimeError, AttributeError):
+            return None
+        if color_scheme == Qt.ColorScheme.Light:
+            return "light"
+        if color_scheme == Qt.ColorScheme.Dark:
+            return "dark"
+        return None
+
+    def _load_user_schemes(self) -> None:
+        self._user_schemes.clear()
+        self._user_paths.clear()
+        if not self._themes_dir.is_dir():
+            return
+        for path in sorted(self._themes_dir.glob("*.json")):
+            try:
+                with path.open("rb") as fh:
+                    data = fh.read(_MAX_SCHEME_BYTES + 1)
+                scheme = parse_scheme_json(data)
+            except (OSError, ValueError):
+                continue
+            if scheme.name in _BUILTIN_NAMES:
+                continue
+            self._user_schemes[scheme.name] = scheme
+            self._user_paths[scheme.name] = path
+
+    @property
+    def mode(self) -> str:
+        return self._mode
+
+    @mode.setter
+    def mode(self, value: str) -> None:
+        self.set_mode(value)
+
+    @property
+    def scheme_name(self) -> str:
+        return self._scheme_name
+
+    @scheme_name.setter
+    def scheme_name(self, value: str) -> None:
+        self.set_scheme(value)
+
+    @property
+    def scheme(self) -> Scheme:
+        return self.current_scheme()
+
+    def current_scheme(self) -> Scheme:
+        for scheme in self.schemes():
+            if scheme.name == self._scheme_name:
+                return scheme
+        return BUILTIN_SCHEMES[0]
+
+    def schemes(self) -> list[Scheme]:
+        user = sorted(self._user_schemes.values(), key=lambda s: s.name.lower())
+        return [*BUILTIN_SCHEMES, *user]
+
+    def effective_base(self) -> str:
+        if self._mode == "light":
+            return "light"
+        if self._mode == "dark":
+            return "dark"
+        if self._system_base in ("light", "dark"):
+            return self._system_base
+        base = self.current_scheme().base
+        return base if base in ("light", "dark") else "dark"
+
+    def colors(self) -> dict[str, str]:
+        return dict(self._colors)
+
+    def set_mode(self, mode: str) -> None:
+        if mode not in _VALID_MODES:
+            raise ValueError(f"Unknown appearance mode: {mode!r}.")
+        if mode == self._mode:
+            return
+        self._mode = mode
+        if mode == "system":
+            self._system_base = self._read_system_base()
+        self._settings.setValue("appearance/mode", mode)
+        self._settings.sync()
+        self._refresh_theme()
+
+    def set_scheme(self, name: str) -> None:
+        names = {scheme.name for scheme in self.schemes()}
+        if name not in names:
+            raise ValueError(f"Unknown color scheme: {name!r}.")
+        if name == self._scheme_name:
+            return
+        self._scheme_name = name
+        self._settings.setValue("appearance/scheme", name)
+        self._settings.sync()
+        self._refresh_theme()
+
+    def _on_color_scheme_changed(self, color_scheme) -> None:
+        if color_scheme == Qt.ColorScheme.Light or color_scheme == "light":
+            new_base = "light"
+        elif color_scheme == Qt.ColorScheme.Dark or color_scheme == "dark":
+            new_base = "dark"
+        else:
+            new_base = None
+        if new_base is None:
+            return
+        old_base = self.effective_base() if self._mode == "system" else None
+        self._system_base = new_base
+        if self._mode == "system" and old_base != self.effective_base():
+            self._refresh_theme()
+
+    def _refresh_theme(self) -> None:
+        self._colors = derive_colors(self.current_scheme(), self.effective_base())
+        if self._app is not None:
+            try:
+                self.apply(self._app)
+            except RuntimeError:
+                self._app = None
+        self.changed.emit()
+
+    def apply(self, app: QApplication) -> None:
+        self._app = app
+        app.setStyle("Fusion")
+        app.setPalette(build_palette(self._colors))
+        base_pt = base_point_size()
+        if app.property("dm32cps_base_pt") is None:
+            app.setProperty("dm32cps_base_pt", base_pt)
+        ui_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
+        mono_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
+        app.setStyleSheet(build_stylesheet(
+            base_pt=base_pt,
+            ui_family=ui_family or "Adwaita Sans",
+            mono_family=mono_family or "monospace",
+            colors=self._colors,
+        ))
+
+    def _path_for_name(self, name: str) -> Path:
+        slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "scheme"
+        digest = hashlib.sha1(name.encode("utf-8")).hexdigest()[:8]
+        return self._themes_dir / f"{slug}-{digest}.json"
+
+    def save_user_scheme(self, scheme: Scheme) -> None:
+        _validate_scheme(scheme)
+        if scheme.name in _BUILTIN_NAMES:
+            raise ValueError(f"'{scheme.name}' is a built-in scheme name.")
+        path = self._path_for_name(scheme.name)
+        try:
+            self._themes_dir.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(scheme_to_json(scheme))
+        except OSError as exc:
+            raise ValueError(f"Could not save scheme: {exc}") from exc
+        self._user_schemes[scheme.name] = scheme
+        self._user_paths[scheme.name] = path
+        if self._scheme_name == scheme.name:
+            self._refresh_theme()
+
+    def delete_user_scheme(self, name: str) -> bool:
+        if name not in self._user_schemes:
+            return False
+        path = self._user_paths.pop(name, None)
+        self._user_schemes.pop(name, None)
+        if path is not None:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        if self._scheme_name == name:
+            self._scheme_name = "Default"
+            self._settings.setValue("appearance/scheme", "Default")
+            self._settings.sync()
+            self._refresh_theme()
+        return True
+
+    def import_scheme(self, path: str | Path) -> Scheme:
+        try:
+            with Path(path).open("rb") as fh:
+                data = fh.read(_MAX_SCHEME_BYTES + 1)
+        except OSError as exc:
+            raise ValueError(f"Could not read scheme file: {exc}") from exc
+        scheme = parse_scheme_json(data)
+        self.save_user_scheme(scheme)
+        return scheme
+
+    def export_scheme(self, name: str, path: str | Path) -> None:
+        scheme = next((s for s in self.schemes() if s.name == name), None)
+        if scheme is None:
+            raise ValueError(f"Unknown color scheme: {name!r}.")
+        try:
+            Path(path).write_bytes(scheme_to_json(scheme))
+        except OSError as exc:
+            raise ValueError(f"Could not export scheme: {exc}") from exc

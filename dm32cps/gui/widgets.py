@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import icons
-from .theme import DARK, base_point_size
+from .theme import base_point_size
 
 _KEEP = object()
 
@@ -41,7 +41,7 @@ def make_button(text: str, icon_name: str | None = None, object_name: str | None
                 tooltip: str | None = None) -> QPushButton:
     btn = QPushButton(text)
     if icon_name:
-        btn.setIcon(icons.icon(icon_name))
+        icons.bind_icon(btn, icon_name)
         btn.setIconSize(QSize(16, 16))
     if object_name:
         btn.setObjectName(object_name)
@@ -53,7 +53,7 @@ def make_button(text: str, icon_name: str | None = None, object_name: str | None
 def icon_button(icon_name: str, tooltip: str, accessible_name: str | None = None,
                 size: int = 30) -> QToolButton:
     btn = QToolButton()
-    btn.setIcon(icons.icon(icon_name))
+    icons.bind_icon(btn, icon_name)
     btn.setIconSize(QSize(18, 18))
     btn.setFixedSize(size, size)
     btn.setAutoRaise(True)
@@ -358,7 +358,7 @@ class NoticeBar(QFrame):
         lay.setContentsMargins(10, 7, 8, 7)
         lay.setSpacing(8)
         self._icon = QLabel()
-        self._icon.setPixmap(icons.colored_pixmap("info", DARK["info"], 16))
+        icons.bind_pixmap(self._icon, "info", "info", 16)
         lay.addWidget(self._icon, 0, Qt.AlignmentFlag.AlignVCenter)
         self.label = QLabel("")
         self.label.setWordWrap(True)
@@ -388,7 +388,7 @@ class NoticeBar(QFrame):
         self.action_btn.setVisible(bool(action_text and action_cb))
         if action_text:
             self.action_btn.setText(action_text)
-        self._icon.setPixmap(icons.colored_pixmap(icon_name, color or DARK["info"], 16))
+        icons.bind_pixmap(self._icon, icon_name, color or "info", 16)
         self.setVisible(True)
 
     def clear(self) -> None:
@@ -403,7 +403,9 @@ class SearchField(QLineEdit):
         self.setClearButtonEnabled(True)
         self.setAccessibleName(placeholder.rstrip("…").strip())
         self.setMinimumWidth(150)
-        self.addAction(icons.icon("search", DARK["muted"]), QLineEdit.ActionPosition.LeadingPosition)
+        search_action = self.addAction(
+            icons.icon("search", "muted"), QLineEdit.ActionPosition.LeadingPosition)
+        icons.bind_icon(search_action, "search", "muted")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def keyPressEvent(self, event) -> None:  # noqa: N802 - Qt API

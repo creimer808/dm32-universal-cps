@@ -33,7 +33,7 @@ from .dialogs import (
     ChannelDialog, EncryptionKeyDialog, FieldError, RadioIdDialog,
     RotateKeyDialog, RxGroupDialog, ScanDialog, TalkGroupDialog, ZoneDialog,
 )
-from .theme import DARK, ui_scale
+from .theme import ui_scale
 from .widgets import (
     ApplyBar, Cell, Column, DataTable, EmptyState, NoticeBar, SearchField,
     TableRow, icon_button, make_button, mono_font, repolish,
@@ -57,11 +57,17 @@ def _page_header(title: str) -> tuple[QWidget, QLabel]:
     return w, count_label
 
 
+def _menu_action(menu, icon_name: str, text: str):
+    act = menu.addAction(text)
+    icons.bind_icon(act, icon_name)
+    return act
+
+
 def _menu_button(text: str, icon_name: str, menu, tooltip: str = "") -> QToolButton:
     btn = QToolButton()
     btn.setObjectName("MenuButton")
     btn.setText(text)
-    btn.setIcon(icons.icon(icon_name))
+    icons.bind_icon(btn, icon_name)
     btn.setIconSize(QSize(16, 16))
     btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
     btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -406,17 +412,17 @@ class ListPage(BasePage):
         menu = QMenu(self)
         has_sel = self.selected_key() is not None and not self._busy and self.cp is not None
         if self.has_edit:
-            act = menu.addAction(icons.icon("edit"), self.edit_btn_text)
+            act = _menu_action(menu, "edit", self.edit_btn_text)
             act.triggered.connect(self.edit_selected)
             act.setEnabled(has_sel)
         if self.has_duplicate:
-            act = menu.addAction(icons.icon("copy"), f"Duplicate {self.noun_singular}")
+            act = _menu_action(menu, "copy", f"Duplicate {self.noun_singular}")
             act.triggered.connect(self.duplicate_selected)
             act.setEnabled(has_sel)
         if self.has_edit or self.has_duplicate:
             menu.addSeparator()
         if self.has_delete:
-            act = menu.addAction(icons.icon("trash"), f"Delete {self.noun_singular}…")
+            act = _menu_action(menu, "trash", f"Delete {self.noun_singular}…")
             act.triggered.connect(self.delete_selected)
             act.setEnabled(has_sel)
         self._extend_context_menu(menu)
@@ -695,7 +701,7 @@ class OverviewPage(BasePage):
             base = os.path.basename(path) or path
             btn = QPushButton(base)
             btn.setObjectName("RecentFile")
-            btn.setIcon(icons.icon("folder"))
+            icons.bind_icon(btn, "folder")
             btn.setIconSize(QSize(16, 16))
             btn.setToolTip(path)
             btn.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -746,13 +752,13 @@ class OverviewPage(BasePage):
             self.validation_view.setVisible(True)
             self.val_status.setText(f"{len(issues)} issue(s) found")
             self.val_status.setProperty("state", "warning")
-            self.val_icon.setPixmap(icons.colored_pixmap("alert", DARK["warning"], 16))
+            icons.bind_pixmap(self.val_icon, "alert", "warning", 16)
         else:
             self.validation_view.setPlainText("No validation issues found.")
             self.validation_view.setVisible(False)
             self.val_status.setText("No validation issues found")
             self.val_status.setProperty("state", "ok")
-            self.val_icon.setPixmap(icons.colored_pixmap("validate", DARK["success"], 16))
+            icons.bind_pixmap(self.val_icon, "validate", "success", 16)
         repolish(self.val_status)
 
     def on_activated(self) -> None:
@@ -897,12 +903,12 @@ class ChannelsPage(BasePage):
     def _build_more_button(self) -> QToolButton:
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
-        self.act_edit_dialog = menu.addAction(icons.icon("edit"), "Edit in dialog…")
+        self.act_edit_dialog = _menu_action(menu, "edit", "Edit in dialog…")
         self.act_edit_dialog.triggered.connect(self.edit_in_dialog)
         menu.addSeparator()
-        self.act_import = menu.addAction(icons.icon("folder"), "Import channels CSV…")
+        self.act_import = _menu_action(menu, "folder", "Import channels CSV…")
         self.act_import.triggered.connect(self.import_csv)
-        self.act_export = menu.addAction(icons.icon("save"), "Export channels CSV…")
+        self.act_export = _menu_action(menu, "save", "Export channels CSV…")
         self.act_export.triggered.connect(self.export_csv)
         return _menu_button("More", "more", menu, "Channel actions and CSV import/export")
 
@@ -1397,14 +1403,14 @@ class ChannelsPage(BasePage):
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         has_sel = self._selected_channel() is not None and not self._busy
-        act = menu.addAction(icons.icon("edit"), "Edit in dialog…")
+        act = _menu_action(menu, "edit", "Edit in dialog…")
         act.triggered.connect(self.edit_in_dialog)
         act.setEnabled(has_sel)
-        act = menu.addAction(icons.icon("copy"), "Duplicate channel")
+        act = _menu_action(menu, "copy", "Duplicate channel")
         act.triggered.connect(self.duplicate_selected)
         act.setEnabled(has_sel)
         menu.addSeparator()
-        act = menu.addAction(icons.icon("trash"), "Delete channel…")
+        act = _menu_action(menu, "trash", "Delete channel…")
         act.triggered.connect(self.delete_selected)
         act.setEnabled(has_sel)
         menu.exec(global_pos)
@@ -1664,9 +1670,9 @@ class TalkGroupsPage(ListPage):
         self.del_btn = make_button("Delete", "trash", "Danger",
                                    tooltip="Delete selected contact")
         menu = QMenu(self)
-        self.act_import = menu.addAction(icons.icon("folder"), "Import contacts CSV…")
+        self.act_import = _menu_action(menu, "folder", "Import contacts CSV…")
         self.act_import.triggered.connect(self.import_csv)
-        self.act_export = menu.addAction(icons.icon("save"), "Export contacts CSV…")
+        self.act_export = _menu_action(menu, "save", "Export contacts CSV…")
         self.act_export.triggered.connect(self.export_csv)
         self.more_btn = _menu_button("More", "more", menu, "Contact actions and CSV import/export")
         self.add_btn.clicked.connect(self.add_selected)
@@ -1792,10 +1798,10 @@ class TalkGroupsPage(ListPage):
 
     def _extend_context_menu(self, menu) -> None:
         menu.addSeparator()
-        imp = menu.addAction(icons.icon("folder"), "Import contacts CSV…")
+        imp = _menu_action(menu, "folder", "Import contacts CSV…")
         imp.triggered.connect(self.import_csv)
         imp.setEnabled(self.cp is not None and not self._busy)
-        exp = menu.addAction(icons.icon("save"), "Export contacts CSV…")
+        exp = _menu_action(menu, "save", "Export contacts CSV…")
         exp.triggered.connect(self.export_csv)
         exp.setEnabled(self.cp is not None and not self._busy)
 
@@ -2202,14 +2208,14 @@ class EncryptionPage(ListPage):
         from PySide6.QtWidgets import QMenu
         menu = QMenu(self)
         has_sel = self.selected_key() is not None and not self._busy and self.cp is not None
-        act = menu.addAction(icons.icon("edit"), "Edit…")
+        act = _menu_action(menu, "edit", "Edit…")
         act.triggered.connect(self.edit_selected)
         act.setEnabled(has_sel and self.edit_btn.isEnabled())
-        act = menu.addAction(icons.icon("refresh"), "Rotate…")
+        act = _menu_action(menu, "refresh", "Rotate…")
         act.triggered.connect(self.rotate_selected)
         act.setEnabled(has_sel and self.rotate_btn.isEnabled())
         menu.addSeparator()
-        act = menu.addAction(icons.icon("trash"), "Clear key…")
+        act = _menu_action(menu, "trash", "Clear key…")
         act.triggered.connect(self.clear_selected)
         act.setEnabled(has_sel and self.clear_btn.isEnabled())
         menu.exec(global_pos)

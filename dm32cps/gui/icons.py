@@ -6,13 +6,17 @@ runtime so normal, selected and disabled states share one visual language.
 
 from __future__ import annotations
 
+import re
+import weakref
 from functools import lru_cache
 
 from PySide6.QtCore import QByteArray, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
-from .theme import DARK
+from .theme import ThemeManager
+
+_HEX_RE = re.compile(r"#[0-9a-fA-F]{6}")
 
 # Lucide-style 24x24 stroke paths (rounded caps/joins, 1.8 stroke width).
 _PATHS: dict[str, str] = {
@@ -169,9 +173,20 @@ def _svg(name: str, color: str) -> bytes:
     ).encode("utf-8")
 
 
+def _resolve_color(role_or_hex: str) -> str:
+    if _HEX_RE.fullmatch(role_or_hex):
+        return role_or_hex
+    colors = ThemeManager.instance().colors()
+    if role_or_hex not in colors:
+        raise KeyError(f"Unknown theme color role: {role_or_hex!r}")
+    return colors[role_or_hex]
+
+
 @lru_cache(maxsize=256)
-def pixmap(name: str, color: str = DARK["text_secondary"], size: int = 32) -> QPixmap:
+def pixmap(name: str, color: str | None = None, size: int = 32) -> QPixmap:
     """Render an icon to a DPR-2 pixmap for crisp HiDPI display."""
+    if color is None:
+        color = ThemeManager.instance().colors()["text_secondary"]
     renderer = QSvgRenderer(QByteArray(_svg(name, color)))
     physical = size * 2
     pm = QPixmap(physical, physical)
@@ -185,18 +200,94 @@ def pixmap(name: str, color: str = DARK["text_secondary"], size: int = 32) -> QP
 
 
 @lru_cache(maxsize=256)
-def icon(name: str, color: str | None = None) -> QIcon:
+def icon(name: str, role: str | None = None) -> QIcon:
     """Return an icon with normal, selected and disabled variants."""
-    normal_color = color or DARK["text_secondary"]
-    selected_color = color or DARK["text"]
+    colors = ThemeManager.instance().colors()
+    role_color = _resolve_color(role) if role else None
+    normal_color = role_color or colors["text_secondary"]
+    selected_color = role_color or colors["text"]
     result = QIcon()
     result.addPixmap(pixmap(name, normal_color, 32), QIcon.Mode.Normal, QIcon.State.Off)
     result.addPixmap(pixmap(name, selected_color, 32), QIcon.Mode.Selected, QIcon.State.Off)
     result.addPixmap(pixmap(name, selected_color, 32), QIcon.Mode.Active, QIcon.State.Off)
-    result.addPixmap(pixmap(name, DARK["disabled"], 32), QIcon.Mode.Disabled, QIcon.State.Off)
+    result.addPixmap(pixmap(name, colors["disabled"], 32), QIcon.Mode.Disabled, QIcon.State.Off)
     return result
 
 
-def colored_pixmap(name: str, color: str, size: int = 16) -> QPixmap:
+def colored_pixmap(name: str, role_or_hex: str, size: int = 16) -> QPixmap:
     """Render a single tinted pixmap (for status icons and inline labels)."""
-    return pixmap(name, color, size)
+    return pixmap(name, _resolve_color(role_or_hex), size)
+
+
+# Live icon/pixmap bindings, re-applied whenever the theme changes.
+_bindings: dict[int, tuple[weakref.ReferenceType, str, str | None, str, int | None]] = {}
+_connected_managers: "weakref.WeakSet[ThemeManager]" = weakref.WeakSet()
+
+
+def _remove_binding(key: int, ref) -> None:
+    entry = _bindings.get(key)
+    if entry is not None and entry[0] is ref:
+        _bindings.pop(key, None)
+
+
+def _on_theme_changed() -> None:
+    pixmap.cache_clear()
+    icon.cache_clear()
+    dead: list[int] = []
+    for key, (ref, name, role, kind, size) in list(_bindings.items()):
+        obj = ref()
+        if obj is None:
+            dead.append(key)
+            continue
+        try:
+            if kind == "icon":
+                _apply_icon(obj, name, role)
+            else:
+                obj.setPixmap(colored_pixmap(name, role or "info", size or 16))
+        except (RuntimeError, ReferenceError):
+            dead.append(key)
+    for key in dead:
+        _bindings.pop(key, None)
+
+
+def _connect_manager(manager: ThemeManager) -> None:
+    try:
+        if manager in _connected_managers:
+            return
+        manager.changed.connect(_on_theme_changed)
+        _connected_managers.add(manager)
+    except TypeError:
+        manager.changed.connect(_on_theme_changed)
+
+
+def _apply_icon(obj, name: str, role: str | None) -> None:
+    result = icon(name, role)
+    if hasattr(obj, "setIcon"):
+        obj.setIcon(result)
+    elif hasattr(obj, "setWindowIcon"):
+        obj.setWindowIcon(result)
+    else:
+        raise TypeError(f"Object cannot hold an icon: {type(obj).__name__}")
+
+
+def _register(obj, name: str, role: str | None, kind: str, size: int | None = None) -> None:
+    key = id(obj)
+    ref = weakref.ref(obj, lambda r, k=key: _remove_binding(k, r))
+    _bindings[key] = (ref, name, role, kind, size)
+    _connect_manager(ThemeManager.instance())
+    if kind == "icon":
+        _apply_icon(obj, name, role)
+    else:
+        obj.setPixmap(colored_pixmap(name, role or "info", size or 16))
+
+
+def bind_icon(obj, name: str, role: str | None = None):
+    """Bind an icon on a QAction/QAbstractButton/QWidget/item and re-tint it."""
+    _register(obj, name, role, "icon")
+    return obj
+
+
+def bind_pixmap(label, name: str, role: str, size: int = 16):
+    """Bind a tinted pixmap on a QLabel and re-tint it on theme changes."""
+    _register(label, name, role, "pixmap", size)
+    return label
