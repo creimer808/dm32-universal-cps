@@ -21,7 +21,7 @@ from .image import (
     execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
     save_data_file,
 )
-from .radio import Dm32Radio
+from .radio import Dm32Radio, preferred_port
 
 
 def _progress_printer():
@@ -37,7 +37,7 @@ def _progress_printer():
     return cb
 
 
-def _print_info(port: str, password: str | None, as_json: bool = False) -> int:
+def _print_info(port: str | None, password: str | None, as_json: bool = False) -> int:
     radio = Dm32Radio(port)
     try:
         with radio:
@@ -78,17 +78,22 @@ def main(argv: list[str] | None = None) -> int:
         from .gui.app import main as gui_main
         return gui_main(argv[1:] if argv and argv[0] == "gui" else argv)
 
-    parser = argparse.ArgumentParser(prog="dm32cps", description=f"{APP_NAME} {__version__} - Linux programmer for the Baofeng DM-32UV")
+    parser = argparse.ArgumentParser(prog="dm32cps", description=f"{APP_NAME} {__version__} - cross-platform programmer for the Baofeng DM-32UV")
     parser.add_argument("--version", action="version", version=f"{APP_NAME} {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
+    port_help = (
+        "serial port of the programming cable (default: auto-detect; "
+        "e.g. COM3, /dev/ttyUSB0, /dev/cu.usbserial-*)"
+    )
+
     p_info = sub.add_parser("info", help="identify a connected radio")
-    p_info.add_argument("--port", default="/dev/ttyUSB0")
+    p_info.add_argument("--port", default=None, help=port_help)
     p_info.add_argument("--password")
     p_info.add_argument("--json", action="store_true")
 
     p_read = sub.add_parser("read", help="read the codeplug from the radio")
-    p_read.add_argument("--port", default="/dev/ttyUSB0")
+    p_read.add_argument("--port", default=None, help=port_help)
     p_read.add_argument("--password")
     p_read.add_argument("-o", "--output", help="save CPS .data file")
     p_read.add_argument("--backup", help="save every live page to a .dm32bak backup")
@@ -96,13 +101,13 @@ def main(argv: list[str] | None = None) -> int:
 
     p_write = sub.add_parser("write", help="write a CPS .data file to the radio")
     p_write.add_argument("file")
-    p_write.add_argument("--port", default="/dev/ttyUSB0")
+    p_write.add_argument("--port", default=None, help=port_help)
     p_write.add_argument("--password")
     p_write.add_argument("--dry-run", action="store_true", help="only show which pages would be written")
     p_write.add_argument("--yes", action="store_true", help="confirm writing without prompting")
 
     p_backup = sub.add_parser("backup", help="back up every live codeplug page")
-    p_backup.add_argument("--port", default="/dev/ttyUSB0")
+    p_backup.add_argument("--port", default=None, help=port_help)
     p_backup.add_argument("--password")
     p_backup.add_argument("-o", "--output", help="backup path (.dm32bak)")
 
@@ -111,12 +116,12 @@ def main(argv: list[str] | None = None) -> int:
         help="compare a .dm32bak backup with the connected radio (read-only)",
     )
     p_compare.add_argument("file")
-    p_compare.add_argument("--port", default="/dev/ttyUSB0")
+    p_compare.add_argument("--port", default=None, help=port_help)
     p_compare.add_argument("--password")
 
     p_restore = sub.add_parser("restore", help="restore a .dm32bak backup to the radio")
     p_restore.add_argument("file")
-    p_restore.add_argument("--port", default="/dev/ttyUSB0")
+    p_restore.add_argument("--port", default=None, help=port_help)
     p_restore.add_argument("--password")
     p_restore.add_argument("--dry-run", action="store_true", help="only show which pages would be written")
     p_restore.add_argument("--yes", action="store_true", help="confirm writing without prompting")
@@ -130,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
         "firmware", help="validate and flash a DM-32UV firmware .bin image"
     )
     p_firmware.add_argument("file")
-    p_firmware.add_argument("--port", default="/dev/ttyUSB0")
+    p_firmware.add_argument("--port", default=None, help=port_help)
     p_firmware.add_argument("--dry-run", action="store_true",
                             help="validate and show the transfer plan without opening a serial port")
     p_firmware.add_argument("--yes", action="store_true",
@@ -209,7 +214,15 @@ def main(argv: list[str] | None = None) -> int:
                 print("Cancelled; nothing written.")
                 return 0
 
-        session = BootloaderSession(args.port, progress=_progress_printer())
+        port = args.port or preferred_port()
+        if not port:
+            print(
+                "error: No serial port found. Plug in the programming cable "
+                "or pass --port.",
+                file=sys.stderr,
+            )
+            return 1
+        session = BootloaderSession(port, progress=_progress_printer())
         try:
             result = session.flash(image)
         except FirmwareFlashError as exc:

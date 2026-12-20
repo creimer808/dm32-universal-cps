@@ -20,7 +20,7 @@ WRAP
 chmod +x "$BIN/dm32cps-cli"
 
 install -m 644 "$ROOT/assets/dm32-cps.svg" "$ICONS/dm32-cps.svg"
-sed "s#/home/creimer/Projects/dm32-cps#$ROOT#g" "$ROOT/tools/dm32-cps.desktop" > "$APPS/dm32-cps.desktop"
+sed "s#@ROOT@#$ROOT#g" "$ROOT/tools/dm32-cps.desktop" > "$APPS/dm32-cps.desktop"
 chmod 644 "$APPS/dm32-cps.desktop"
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPS" >/dev/null 2>&1 || true

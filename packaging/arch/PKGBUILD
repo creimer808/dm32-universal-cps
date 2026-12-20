@@ -1,0 +1,67 @@
+# Maintainer: Cameron Reimer <cameron.reimer@protonmail.com>
+# Arch Linux / Omarchy package for DM32-CPS.
+#
+# Build from a local git checkout without downloading a tarball:
+#   DM32_LOCAL_SRC="$PWD" makepkg -si
+# Or build the AUR release tarball (update sha256sums on release):
+#   makepkg -si
+
+pkgname=dm32-cps
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Cross-platform programmer (CPS) for the Baofeng DM-32UV / DP570UV DMR radio"
+arch=('any')
+url="https://github.com/creimer808/dm32-universal-cps"
+license=('MIT')
+depends=('python' 'python-pyside6' 'python-pyserial')
+makedepends=('python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+install=dm32-cps.install
+
+if [[ -n "${DM32_LOCAL_SRC:-}" ]]; then
+    source=()
+    sha256sums=()
+else
+    source=("${pkgname}-${pkgver}.tar.gz::https://github.com/creimer808/dm32-universal-cps/archive/refs/tags/v${pkgver}.tar.gz")
+    sha256sums=('SKIP')
+fi
+
+build() {
+    cd "$srcdir"
+    if [[ -n "${DM32_LOCAL_SRC:-}" ]]; then
+        mkdir -p ./src
+        # Stage a copy so the checkout is never modified; exclude makepkg's
+        # own staging directories in case DM32_LOCAL_SRC is the repo root.
+        tar -C "$DM32_LOCAL_SRC" \
+            --exclude='./.git' \
+            --exclude='./build' \
+            --exclude='./dist' \
+            --exclude='./packaging/arch/src' \
+            --exclude='./packaging/arch/pkg' \
+            -cf - . | tar -C ./src -xf -
+    else
+        mv "dm32-universal-cps-${pkgver}" ./src
+    fi
+    cd src
+    python -m build --wheel --no-isolation --outdir "$srcdir/dist"
+}
+
+package() {
+    local src="$srcdir/src"
+
+    python -m installer --destdir="$pkgdir" "$srcdir"/dist/*.whl
+
+    # User-facing command names.
+    ln -sfn dm32cps-gui "$pkgdir/usr/bin/dm32-cps"
+    ln -sfn dm32cps "$pkgdir/usr/bin/dm32cps-cli"
+
+    install -Dm644 "$src/packaging/linux/dm32-cps.desktop" \
+        "$pkgdir/usr/share/applications/dm32-cps.desktop"
+    install -Dm644 "$src/assets/dm32-cps.svg" \
+        "$pkgdir/usr/share/icons/hicolor/scalable/apps/dm32-cps.svg"
+    install -Dm644 "$src/packaging/linux/dm32-cps.xml" \
+        "$pkgdir/usr/share/mime/packages/dm32-cps.xml"
+    install -Dm644 "$src/packaging/linux/99-dm32-cps.rules" \
+        "$pkgdir/usr/lib/udev/rules.d/99-dm32-cps.rules"
+    install -Dm644 "$src/LICENSE" \
+        "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

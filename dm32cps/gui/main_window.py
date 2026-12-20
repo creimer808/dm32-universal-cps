@@ -26,7 +26,10 @@ from ..image import (
     execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
     save_data_file, write_codeplug_to_radio,
 )
-from ..radio import Dm32Radio, RadioInfo, available_ports
+from ..radio import (
+    Dm32Radio, RadioInfo, available_ports, default_port_placeholder,
+    is_hotplug_port, preferred_port,
+)
 from . import icons
 from .backup_dialog import BackupRestoreDialog
 from .dialogs import WriteConfirmDialog
@@ -175,8 +178,7 @@ class MainWindow(QMainWindow):
         ports_now = available_ports()
         preferred = None
         if self._saved_port:
-            standard_hotplug = (self._saved_port.startswith("/dev/ttyUSB")
-                                or self._saved_port.startswith("/dev/ttyACM"))
+            standard_hotplug = is_hotplug_port(self._saved_port)
             if self._saved_port in ports_now or not standard_hotplug or not ports_now:
                 preferred = self._saved_port
         self._refresh_ports(preferred=preferred, announce=False)
@@ -443,7 +445,10 @@ class MainWindow(QMainWindow):
         self.port_cb.setEditable(True)
         self.port_cb.setMinimumWidth(80)
         self.port_cb.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.port_cb.setToolTip("Serial port of the programming cable (e.g. /dev/ttyUSB0)")
+        self.port_cb.setPlaceholderText(default_port_placeholder())
+        self.port_cb.setToolTip(
+            f"Serial port of the programming cable (e.g. {default_port_placeholder()})"
+        )
         self.port_cb.setAccessibleName("Serial port")
         self.port_refresh = icon_button("refresh", "Rescan serial ports (F5)",
                                         "Rescan serial ports", size=30)
@@ -1048,12 +1053,12 @@ class MainWindow(QMainWindow):
                     self.port_cb.addItem(current)
                 self.port_cb.setCurrentText(current)
             elif ports:
-                pref = [x for x in ports if "ttyUSB" in x or "ttyACM" in x]
-                self.port_cb.setCurrentText(pref[0] if pref else ports[0])
+                self.port_cb.setCurrentText(preferred_port(ports) or ports[0])
             else:
-                self.port_cb.setCurrentText("/dev/ttyUSB0")
+                self.port_cb.setCurrentText("")
         finally:
             self.port_cb.blockSignals(False)
+        self.port_cb.setPlaceholderText(default_port_placeholder())
         self.overview.set_port_text(self._port())
         if announce:
             found = len(ports)
@@ -1108,7 +1113,7 @@ class MainWindow(QMainWindow):
             self._set_port(text.strip())
 
     def _port(self) -> str:
-        return self.port_cb.currentText().strip() or "/dev/ttyUSB0"
+        return self.port_cb.currentText().strip()
 
     def _is_busy(self) -> bool:
         return self.task is not None and self.task.isRunning()

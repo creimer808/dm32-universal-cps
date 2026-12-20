@@ -1,0 +1,66 @@
+name: dm32-cps
+arch: ${ARCH:-amd64}
+platform: linux
+version: ${VERSION}
+release: "1"
+section: hamradio
+priority: optional
+maintainer: "Cameron Reimer <cameron.reimer@protonmail.com>"
+description: |
+  Cross-platform programmer (CPS) for the Baofeng DM-32UV / DP570UV DMR radio.
+  Includes a PySide6 desktop GUI and a scriptable CLI for reading, writing,
+  backing up and verifying codeplugs and firmware over USB programming cables.
+homepage: https://github.com/creimer808/dm32-universal-cps
+license: MIT
+
+contents:
+  - src: dist/dm32-cps
+    dst: /opt/dm32-cps
+    type: tree
+
+  - src: /opt/dm32-cps/dm32-cps
+    dst: /usr/bin/dm32-cps
+    type: symlink
+  - src: /opt/dm32-cps/dm32cps-cli
+    dst: /usr/bin/dm32cps-cli
+    type: symlink
+
+  - src: packaging/linux/dm32-cps.desktop
+    dst: /usr/share/applications/dm32-cps.desktop
+    file_info:
+      mode: 0644
+  - src: assets/dm32-cps.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/dm32-cps.svg
+    file_info:
+      mode: 0644
+  - src: packaging/linux/dm32-cps.xml
+    dst: /usr/share/mime/packages/dm32-cps.xml
+    file_info:
+      mode: 0644
+  - src: packaging/linux/99-dm32-cps.rules
+    dst: /usr/lib/udev/rules.d/99-dm32-cps.rules
+    file_info:
+      mode: 0644
+  - src: LICENSE
+    dst: /usr/share/licenses/dm32-cps/LICENSE
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: packaging/linux/postinstall.sh
+
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libgl1
+      - libegl1
+      - libxkbcommon0
+      - libdbus-1-3
+  rpm:
+    depends:
+      - glibc
+      - mesa-libGL
+      - mesa-libEGL
+      - libxkbcommon
+      - dbus-libs

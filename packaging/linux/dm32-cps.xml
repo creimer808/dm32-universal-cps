@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-dm32-data">
+    <comment>Baofeng DM-32UV codeplug</comment>
+    <comment xml:lang="en">DM-32UV codeplug data</comment>
+    <!-- Low weight so generic *.data files are not aggressively hijacked. -->
+    <glob pattern="*.data" weight="10"/>
+    <generic-icon name="dm32-cps"/>
+  </mime-type>
+</mime-info>

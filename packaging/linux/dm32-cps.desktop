@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DM32-CPS
+GenericName=DM-32UV Programmer
+Comment=Program a Baofeng DM-32UV / DP570UV DMR radio
+Exec=dm32-cps %f
+Icon=dm32-cps
+Terminal=false
+Categories=Utility;Electronics;HamRadio;
+MimeType=application/x-dm32-data;
+StartupWMClass=dm32-cps

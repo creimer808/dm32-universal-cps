@@ -6,6 +6,7 @@ import colorsys
 import hashlib
 import json
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -13,7 +14,21 @@ from PySide6.QtCore import QObject, QSettings, QStandardPaths, Qt, Signal
 from PySide6.QtGui import QColor, QFontDatabase, QGuiApplication, QPalette
 from PySide6.QtWidgets import QApplication
 
-ASSETS_DIR = Path(__file__).with_name("assets")
+def _resolve_assets_dir() -> Path:
+    """Locate bundled GUI assets in source checkouts, installs and PyInstaller."""
+    local = Path(__file__).with_name("assets")
+    if getattr(sys, "frozen", False):
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            bundled = Path(meipass) / "dm32cps" / "gui" / "assets"
+            if bundled.is_dir():
+                return bundled
+            if not local.is_dir():
+                return bundled
+    return local
+
+
+ASSETS_DIR = _resolve_assets_dir()
 
 
 def base_point_size() -> float:

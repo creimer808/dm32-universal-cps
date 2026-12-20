@@ -16,7 +16,7 @@ from ..firmware import (
     FW_RECOVERY_HINT, BootloaderSession, FirmwareError, FirmwareFlashError,
     FlashCancelledError, extract_firmware_family, load_firmware_file,
 )
-from ..radio import available_ports
+from ..radio import available_ports, default_port_placeholder, preferred_port
 from .widgets import make_button, mono_font
 
 
@@ -285,6 +285,7 @@ class FirmwareUpgradeDialog(QDialog):
         port_row.addWidget(QLabel("Serial port"))
         self.port_combo = QComboBox()
         self.port_combo.setEditable(True)
+        self.port_combo.setPlaceholderText(default_port_placeholder())
         self.port_combo.currentTextChanged.connect(self._on_port_changed)
         self.rescan_btn = make_button("Rescan", "refresh", None, "Rescan serial ports")
         self.rescan_btn.clicked.connect(self._rescan_ports)
@@ -618,11 +619,12 @@ class FirmwareUpgradeDialog(QDialog):
                     self.port_combo.addItem(preferred)
                 self.port_combo.setCurrentText(preferred)
             elif ports:
-                self.port_combo.setCurrentText(ports[0])
+                self.port_combo.setCurrentText(preferred_port(ports) or ports[0])
             else:
-                self.port_combo.setCurrentText("/dev/ttyUSB0")
+                self.port_combo.setCurrentText("")
         finally:
             self.port_combo.blockSignals(False)
+        self.port_combo.setPlaceholderText(default_port_placeholder())
 
     def _rescan_ports(self) -> None:
         if self._flashing:

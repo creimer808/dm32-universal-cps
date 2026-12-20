@@ -8,6 +8,8 @@ bytes. Writes are always read back and compared.
 from __future__ import annotations
 
 import collections
+import re
+import sys
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -52,13 +54,192 @@ class RadioInfo:
         return " | ".join(parts)
 
 
-def available_ports() -> list[str]:
-    """Serial ports that plausibly are a DM-32UV programming cable."""
-    found: list[str] = []
+# USB-UART bridge chips commonly found in Baofeng programming cables.
+USB_UART_VIDS: dict[int, str] = {
+    0x1A86: "WCH CH340/CH341",
+    0x0403: "FTDI",
+    0x10C4: "Silicon Labs CP210x",
+    0x067B: "Prolific PL2303",
+}
+
+_DESCRIPTION_HINTS = (
+    "ch340", "ch341", "ftdi", "ft232", "cp210", "silicon labs",
+    "prolific", "pl2303", "usb-serial", "usb serial", "usb uart", "wch",
+)
+_WINDOWS_COM_RE = re.compile(r"^COM\d+$", re.IGNORECASE)
+
+
+def _normalize_platform(platform: str | None = None) -> str:
+    value = (platform if platform is not None else sys.platform).lower()
+    if value.startswith("win"):
+        return "win32"
+    if value == "darwin" or value.startswith("mac"):
+        return "darwin"
+    if value.startswith("linux"):
+        return "linux"
+    return value
+
+
+def is_preferred_usb_port(
+    device: str,
+    vid: int | None = None,
+    description: str = "",
+    platform: str | None = None,
+) -> bool:
+    """Return True if *device* looks like a USB programming-cable adapter."""
+    plat = _normalize_platform(platform)
+    dev = (device or "").strip()
+    if not dev:
+        return False
+    desc = (description or "").lower()
+    try:
+        vid_int = int(vid) if vid is not None else None
+    except (TypeError, ValueError):
+        vid_int = None
+    known_vid = vid_int in USB_UART_VIDS if vid_int is not None else False
+    hint_description = any(hint in desc for hint in _DESCRIPTION_HINTS)
+
+    if plat == "win32":
+        if not _WINDOWS_COM_RE.match(dev):
+            return False
+        if vid_int is not None:
+            return known_vid
+        if desc:
+            if hint_description:
+                return True
+            if any(x in desc for x in ("communications port", "bluetooth", "printer")):
+                return False
+        return True
+
+    if plat == "darwin":
+        low = dev.lower()
+        if not low.startswith("/dev/cu."):
+            return False
+        if known_vid:
+            return True
+        return (
+            low.startswith((
+                "/dev/cu.usbserial", "/dev/cu.wchusbserial",
+                "/dev/cu.slab_usbtoUART".lower(), "/dev/cu.usbmodem",
+            ))
+            or hint_description
+        )
+
+    if plat == "linux":
+        if known_vid:
+            return True
+        if any(part in dev for part in ("ttyUSB", "ttyACM", "serial/by-id")):
+            return True
+        return hint_description
+
+    # Unknown platform: fall back to known VID or USB-looking patterns.
+    return known_vid or hint_description
+
+
+def available_ports(platform: str | None = None) -> list[str]:
+    """Serial ports sorted with plausible programming-cable ports first."""
+    plat = _normalize_platform(platform)
+    entries: list[tuple[str, int | None, str]] = []
     for info in list_ports.comports():
-        found.append(info.device)
-    found.sort()
-    return found
+        device = str(getattr(info, "device", "") or "")
+        if not device:
+            continue
+        vid = getattr(info, "vid", None)
+        description = str(getattr(info, "description", "") or "")
+        entries.append((device, vid, description))
+
+    if plat == "darwin":
+        # pyserial lists both /dev/tty.* and /dev/cu.* nodes for the same
+        # adapter. The tty node blocks waiting for carrier; drop duplicates.
+        cu_suffixes = {
+            device[len("/dev/cu."):]
+            for device, _, _ in entries
+            if device.startswith("/dev/cu.")
+        }
+        entries = [
+            (device, vid, description)
+            for device, vid, description in entries
+            if not (
+                device.startswith("/dev/tty.")
+                and device[len("/dev/tty."):] in cu_suffixes
+            )
+        ]
+
+    entries.sort(key=lambda item: (
+        0 if is_preferred_usb_port(
+            item[0], vid=item[1], description=item[2], platform=plat
+        ) else 1,
+        item[0],
+    ))
+    return [device for device, _, _ in entries]
+
+
+def preferred_port(ports: list[str] | None = None,
+                   platform: str | None = None) -> str | None:
+    """Pick the best serial port candidate, or None when none are available."""
+    plat = _normalize_platform(platform)
+    if ports is None:
+        candidates = available_ports(platform=plat)
+    else:
+        candidates = [
+            str(port).strip() for port in ports if port and str(port).strip()
+        ]
+    if not candidates:
+        return None
+    for port in candidates:
+        if is_preferred_usb_port(port, platform=plat):
+            return port
+    return candidates[0]
+
+
+def default_port_placeholder(platform: str | None = None) -> str:
+    plat = _normalize_platform(platform)
+    if plat == "win32":
+        return "COM3"
+    if plat == "darwin":
+        return "/dev/cu.usbserial-0001"
+    return "/dev/ttyUSB0"
+
+
+def is_hotplug_port(port: str, platform: str | None = None) -> bool:
+    """True when *port* is a USB serial device that can appear/disappear."""
+    plat = _normalize_platform(platform)
+    dev = (port or "").strip()
+    if not dev:
+        return False
+    if plat == "win32":
+        return _WINDOWS_COM_RE.match(dev) is not None
+    if plat == "darwin":
+        low = dev.lower()
+        return dev.startswith("/dev/cu.") and low.startswith((
+            "/dev/cu.usb", "/dev/cu.wchusb", "/dev/cu.slab",
+        ))
+    if plat == "linux":
+        return dev.startswith(("/dev/ttyUSB", "/dev/ttyACM"))
+    return False
+
+
+def port_permission_hint(port: str, platform: str | None = None) -> str:
+    """OS-specific guidance when a serial port cannot be opened."""
+    plat = _normalize_platform(platform)
+    device = (port or "the serial port").strip()
+    if plat == "win32":
+        return (
+            f"Cannot open {device}: access denied. Close any other application "
+            "using the COM port (for example the official CPS or a serial "
+            "terminal), or reinstall the CH340/FTDI USB-serial driver."
+        )
+    if plat == "darwin":
+        return (
+            f"Permission denied opening {device}. Select the /dev/cu.* port "
+            "(not /dev/tty.*) and make sure the CH340/FTDI USB-serial driver "
+            "is installed."
+        )
+    return (
+        f"Permission denied opening {device}. Add your user to the 'uucp' or "
+        "'dialout' group (then log out and back in), or install the udev "
+        "rule from the README."
+    )
 
 
 class Dm32Radio:
@@ -103,22 +284,19 @@ class Dm32Radio:
             ports = available_ports()
             if not ports:
                 raise p.PortAccessError("No serial ports found. Plug in the programming cable.")
-            if len(ports) > 1:
-                # Prefer CH340/FTDI/serial-by-id style ports
-                pref = [x for x in ports if "ttyUSB" in x or "ttyACM" in x]
-                ports = pref or ports
-            self.port = ports[0]
+            self.port = preferred_port(ports) or ports[0]
         try:
             self.ser = serial.Serial(
                 self.port, self.baud, bytesize=8, parity="N", stopbits=1,
                 timeout=REPLY_TIMEOUT, write_timeout=BLOCK_TIMEOUT,
             )
         except PermissionError as exc:
-            raise p.PortAccessError(
-                f"Permission denied opening {self.port}. Add your user to the "
-                f"uucp group or install the udev rule from the README."
-            ) from exc
+            raise p.PortAccessError(port_permission_hint(self.port)) from exc
         except serial.SerialException as exc:
+            message = str(exc).lower()
+            if ("permission" in message or "access is denied" in message
+                    or "access denied" in message):
+                raise p.PortAccessError(port_permission_hint(self.port)) from exc
             raise p.PortAccessError(f"Could not open {self.port}: {exc}") from exc
         try:
             self.ser.dtr = True
