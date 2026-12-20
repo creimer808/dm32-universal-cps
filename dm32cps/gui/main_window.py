@@ -29,6 +29,8 @@ from ..image import (
 from ..radio import Dm32Radio, RadioInfo, available_ports
 from . import icons
 from .dialogs import WriteConfirmDialog
+from .fieldhelp import HelpController
+from .glossary import GlossaryDialog
 from .pages import (
     ChannelsPage, EncryptionPage, KeysPage, LogPage, OverviewPage,
     RadioIdsPage, RxGroupsPage, ScansPage, SettingsPage, TalkGroupsPage,
@@ -254,6 +256,16 @@ class MainWindow(QMainWindow):
                                                "Show the keyboard shortcut reference (F1)")
         self.act_about = self._make_action("About DM32-CPS", None, self.show_about, "info",
                                            "About this application")
+        help_controller = HelpController.instance(self._settings)
+        self.act_field_help = self._make_action(
+            "Show Field Help", None, None, None,
+            "Show plain-English help tooltips for form fields", checkable=True)
+        self.act_field_help.setChecked(help_controller.enabled())
+        self.act_field_help.toggled.connect(help_controller.set_enabled)
+        help_controller.changed.connect(self.act_field_help.setChecked)
+        self.act_dmr_basics = self._make_action(
+            "DMR Basics…", None, self.show_dmr_basics, "info",
+            "Open the searchable DMR glossary")
         self.page_action_group = QActionGroup(self)
         self.page_action_group.setExclusive(True)
         self.page_actions: list[QAction] = []
@@ -307,6 +319,9 @@ class MainWindow(QMainWindow):
             m_view.addAction(act)
 
         m_help = mb.addMenu("&Help")
+        m_help.addAction(self.act_field_help)
+        m_help.addAction(self.act_dmr_basics)
+        m_help.addSeparator()
         m_help.addAction(self.act_shortcuts)
         m_help.addSeparator()
         m_help.addAction(self.act_about)
@@ -1380,6 +1395,10 @@ class MainWindow(QMainWindow):
             "<p>This software is not affiliated with or endorsed by Baofeng. "
             "Writing a codeplug is at your own risk — keep a backup.</p>",
         )
+
+    def show_dmr_basics(self):
+        dlg = GlossaryDialog(self)
+        dlg.exec()
 
     def show_shortcuts_dialog(self):
         dlg = QDialog(self)
