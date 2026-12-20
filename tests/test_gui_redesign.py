@@ -389,7 +389,7 @@ class DesktopConventionTests(_WindowTestCase):
         # Backup Radio was replaced by read snapshots (design 2026-12-19).
         self.assertFalse(hasattr(w, "act_backup"))
         menu_titles = [a.text().replace("&", "") for a in w.menuBar().actions()]
-        self.assertEqual(menu_titles, ["File", "Edit", "Radio", "View", "Help"])
+        self.assertEqual(menu_titles, ["File", "Edit", "Radio", "Tools", "View", "Help"])
         toolbar_actions = w.toolbar.actions()
         self.assertIn(w.act_open, toolbar_actions)
         self.assertIn(w.act_read, toolbar_actions)

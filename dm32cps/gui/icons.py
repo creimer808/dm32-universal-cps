@@ -101,6 +101,18 @@ _PATHS: dict[str, str] = {
         '<path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/>'
         '<path d="M10 12h4"/>'
     ),
+    "firmware": (
+        '<rect x="4" y="4" width="16" height="16" rx="2"/>'
+        '<rect x="9" y="9" width="6" height="6"/>'
+        '<path d="M15 2v2"/><path d="M15 20v2"/>'
+        '<path d="M2 15h2"/><path d="M2 9h2"/>'
+        '<path d="M20 15h2"/><path d="M20 9h2"/>'
+        '<path d="M9 2v2"/><path d="M9 20v2"/>'
+    ),
+    "restore": (
+        '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>'
+        '<path d="M3 3v5h5"/>'
+    ),
     "validate": (
         '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>'
         '<path d="m9 11 3 3L22 4"/>'

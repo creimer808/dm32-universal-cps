@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME, __version__, protocol as p
+from ..backup import read_full_backup
 from ..codec import Codeplug
 from ..image import (
     execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
@@ -27,8 +28,10 @@ from ..image import (
 )
 from ..radio import Dm32Radio, RadioInfo, available_ports
 from . import icons
+from .backup_dialog import BackupRestoreDialog
 from .dialogs import WriteConfirmDialog
 from .fieldhelp import HelpController
+from .firmware_dialog import FirmwareUpgradeDialog
 from .glossary import GlossaryDialog
 from .pages import (
     ChannelsPage, EncryptionPage, KeysPage, LogPage, OverviewPage,
@@ -154,6 +157,7 @@ class MainWindow(QMainWindow):
         self._saved_details = True
         self._saved_port = ""
         self._recent_actions: list[QAction] = []
+        self.last_full_backup_path: str | None = None
         self.setWindowTitle(APP_NAME)
         icons.bind_icon(self, "channels", "accent")
         self.resize(1280, 820)
@@ -242,6 +246,16 @@ class MainWindow(QMainWindow):
         self.act_open_snapshot = self._make_action(
             "Open Snapshot…", None, self.open_snapshot_dialog, "backup",
             "Open a copy saved automatically when you read the radio; write it back to restore")
+        self.act_full_backup = self._make_action(
+            "Full-Page Backup…", None, self.full_page_backup, "backup",
+            "Save every live radio page, including calibration pages (0x02/0x69), "
+            "to a .dm32bak file")
+        self.act_restore_backup = self._make_action(
+            "Restore Full-Page Backup…", None, self.restore_backup_dialog, "restore",
+            "Compare a full-page .dm32bak backup with the radio and restore pages safely")
+        self.act_firmware_upgrade = self._make_action(
+            "Firmware Upgrade…", None, self.firmware_upgrade_dialog, "firmware",
+            "Flash a validated BFUV32-V2 firmware .bin image through the bootloader")
         self.act_rescan_ports = self._make_action("Rescan Serial Ports", "F5", self._rescan_ports,
                                                   "refresh", "Rescan serial ports (F5)")
         self.act_nav_pane = self._make_action("Navigation Pane", "F9", None, "panelleft",
@@ -318,6 +332,13 @@ class MainWindow(QMainWindow):
         m_radio.addAction(self.act_rescan_ports)
         self.port_menu = m_radio.addMenu("Serial Port")
         self.port_menu.aboutToShow.connect(self._populate_port_menu)
+
+        m_tools = mb.addMenu("&Tools")
+        m_tools.addAction(self.act_full_backup)
+        m_tools.addAction(self.act_restore_backup)
+        m_tools.addSeparator()
+        m_tools.addAction(self.act_firmware_upgrade)
+        self.tools_menu = m_tools
 
         m_view = mb.addMenu("&View")
         m_view.addAction(self.act_nav_pane)
@@ -1110,6 +1131,9 @@ class MainWindow(QMainWindow):
             self.cancel_btn.setVisible(False)
         self._update_action_states()
 
+    def _update_actions(self) -> None:
+        self._update_action_states()
+
     def _update_action_states(self) -> None:
         if not hasattr(self, "pages"):
             return
@@ -1124,6 +1148,9 @@ class MainWindow(QMainWindow):
             (self.act_read, not busy),
             (self.act_write, has_cp and not busy),
             (self.act_open_snapshot, not busy),
+            (self.act_full_backup, not busy),
+            (self.act_restore_backup, not busy),
+            (self.act_firmware_upgrade, not busy),
             (self.act_rescan_ports, not busy),
         ):
             act.setEnabled(enabled)
@@ -1655,6 +1682,104 @@ class MainWindow(QMainWindow):
         )
         if path:
             self.open_snapshot_path(path)
+
+    # -- full-page backup / restore / firmware -----------------------------
+
+    def _default_full_backup_path(self) -> str:
+        stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        return os.path.join(self.snapshot_dir(), f"radio-full-{stamp}.dm32bak")
+
+    def _prompt_full_backup_path(self) -> str | None:
+        folder = self.snapshot_dir()
+        try:
+            os.makedirs(folder, exist_ok=True)
+        except OSError:
+            pass
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Save full-page radio backup", self._default_full_backup_path(),
+            "DM32 Full Backup (*.dm32bak);;All files (*)",
+        )
+        if not path:
+            return None
+        if not path.lower().endswith(".dm32bak"):
+            path += ".dm32bak"
+        return path
+
+    def full_page_backup(self):
+        if self._is_busy():
+            return None
+        path = self._prompt_full_backup_path()
+        if not path:
+            return None
+
+        def work(progress, trace):
+            port = self._port()
+            radio = Dm32Radio(port, trace=trace, progress=progress)
+            try:
+                radio.open()
+                radio.identify()
+                radio.enter_program_mode()
+                return read_full_backup(radio, progress=progress)
+            finally:
+                radio.close()
+
+        def done(backup):
+            try:
+                folder = os.path.dirname(os.path.abspath(path))
+                if folder:
+                    os.makedirs(folder, exist_ok=True)
+                backup.save(path)
+            except Exception as exc:  # noqa: BLE001
+                self.log_page.append(f"Full-page backup failed to save: {exc}")
+                QMessageBox.critical(
+                    self, "Full-page backup failed",
+                    f"Could not save {path}.\n\n{exc}",
+                )
+                return
+            self.last_full_backup_path = path
+            cal = [tag for tag in (0x02, 0x69) if tag in backup.pages]
+            cal_text = ", ".join(f"0x{tag:02x}" for tag in cal) or "none"
+            msg = (
+                f"Saved full-page backup to {path} ({len(backup.pages)} pages; "
+                f"calibration pages captured: {cal_text})."
+            )
+            self.status(msg)
+            self.log_page.append(msg)
+
+        self._run_task(
+            work, done, f"Reading full-page backup from {self._port()}…",
+            operation_title="Full-page backup",
+            failure_note="No backup file was written.",
+            cancellable=False,
+        )
+        return path
+
+    def restore_backup_dialog(self):
+        if self._is_busy():
+            return
+        dlg = BackupRestoreDialog(
+            self,
+            port=self._port(),
+            snapshot_dir=self.snapshot_dir(),
+            initial_path=self.last_full_backup_path,
+        )
+        dlg.exec()
+
+    def firmware_upgrade_dialog(self):
+        if self._is_busy():
+            return
+        dlg = FirmwareUpgradeDialog(
+            self,
+            port=self._port(),
+            available_ports_fn=available_ports,
+            radio_info=self.radio_info,
+            codeplug=self.codeplug,
+            last_full_backup_path=self.last_full_backup_path,
+            snapshot_dir=self.snapshot_dir(),
+            on_take_backup=self.full_page_backup,
+            trace_callback=self._on_trace,
+        )
+        dlg.exec()
 
     def open_snapshot_path(self, path: str) -> bool:
         """Open a snapshot as an unsaved codeplug so Save never overwrites it."""

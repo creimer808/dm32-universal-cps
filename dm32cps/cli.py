@@ -13,6 +13,10 @@ from .backup import (
     execute_backup_restore, plan_backup_restore, read_full_backup,
 )
 from .csvio import export_channels_csv, export_talkgroups_csv
+from .firmware import (
+    FW_APP_BASE, FW_FLASH_END, BootloaderSession, FirmwareError, FirmwareFlashError,
+    build_transfer_plan, load_firmware_file,
+)
 from .image import (
     execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
     save_data_file,
@@ -122,6 +126,21 @@ def main(argv: list[str] | None = None) -> int:
     p_restore.add_argument("--i-understand-calibration-risk", action="store_true",
                            help="acknowledge the risk of writing calibration pages")
 
+    p_firmware = sub.add_parser(
+        "firmware", help="validate and flash a DM-32UV firmware .bin image"
+    )
+    p_firmware.add_argument("file")
+    p_firmware.add_argument("--port", default="/dev/ttyUSB0")
+    p_firmware.add_argument("--dry-run", action="store_true",
+                            help="validate and show the transfer plan without opening a serial port")
+    p_firmware.add_argument("--yes", action="store_true",
+                            help="confirm flashing without prompting")
+    p_firmware.add_argument("--sha256", help="expected SHA-256 of the firmware .bin file")
+    p_firmware.add_argument("--current-firmware",
+                            help="firmware version currently on the radio (e.g. DM32.01.L01.048)")
+    p_firmware.add_argument("--allow-family-mismatch", action="store_true",
+                            help="allow flashing across hardware firmware families (dangerous)")
+
     p_show = sub.add_parser("show", help="summarise a .data file")
     p_show.add_argument("file")
     p_show.add_argument("--csv-dir", help="export channels.csv and talkgroups.csv into this directory")
@@ -133,6 +152,85 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "info":
         return _print_info(args.port, args.password, args.json)
+
+    if args.cmd == "firmware":
+        try:
+            image = load_firmware_file(
+                args.file,
+                expected_sha256=args.sha256,
+                current_firmware=args.current_firmware,
+                allow_family_mismatch=args.allow_family_mismatch,
+            )
+        except FirmwareError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(f"Firmware file:  {image.path or image.filename}")
+        print(f"Model ID:       {image.model_id}")
+        print(f"Version:        {image.detected_version or 'Unknown (custom/untagged image)'}")
+        print(f"Family:         {image.detected_family or 'Unknown'}")
+        print(f"Body size:      {image.body_size} bytes (file {image.file_size} bytes)")
+        print(
+            f"Blocks:         {image.total_blocks} total "
+            f"({image.stx_blocks} STX, {image.soh_blocks} SOH)"
+        )
+        print(f"SHA-256:        {image.file_sha256}")
+        for warning in image.warnings:
+            print(f"warning: {warning}")
+
+        plan = build_transfer_plan(image)
+        if args.dry_run:
+            print(
+                f"Block 0:        {plan.block0_name} "
+                f"(body {image.body_size} bytes, {len(plan.block0_frame)}-byte frame)"
+            )
+            print(
+                f"Flash range:    0x{FW_APP_BASE:08X}..0x{FW_FLASH_END:08X} "
+                "(bootloader 0x03000000-0x0300BFFF untouched)"
+            )
+            print(
+                f"Total frames:   {1 + len(plan.data_blocks)} "
+                f"(1 Block 0 + {len(plan.data_blocks)} data blocks)"
+            )
+            print("Dry run: no serial port was opened.")
+            return 0
+
+        print("\nPre-flight checklist:")
+        print("  - Enable 'Allow Reset' in Radio Settings before flashing, because a")
+        print("    factory reset (SK1 + SK2) is required afterwards.")
+        print("  - Take a full-page backup (.dm32bak) first: dm32cps backup -o radio-full.dm32bak")
+        print("  - Power off the radio, hold SK1 + PTT while turning it on, wait for the")
+        print("    solid green LED, release the keys, then connect the USB cable.")
+        if not args.yes:
+            try:
+                reply = input("Flash firmware to the radio? [y/N] ")
+            except EOFError:
+                reply = ""
+            if reply.strip().lower() not in ("y", "yes"):
+                print("Cancelled; nothing written.")
+                return 0
+
+        session = BootloaderSession(args.port, progress=_progress_printer())
+        try:
+            result = session.flash(image)
+        except FirmwareFlashError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            if exc.recovery_hint:
+                print(f"Recovery: {exc.recovery_hint}", file=sys.stderr)
+            return 1
+        except Exception as exc:  # noqa: BLE001 - surface port/protocol errors
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        print(
+            f"Firmware flashed successfully to {result.model_id} "
+            f"({result.blocks_sent} blocks, {result.bytes_sent} bytes, "
+            f"{result.total_seconds:.1f} s)."
+        )
+        print("Next steps:")
+        print("  - The radio restarts automatically. Perform a factory reset: hold SK1 + SK2")
+        print("    and choose OK.")
+        print("  - Restore your codeplug with Tools → Restore Full-Page Backup… in the GUI")
+        print("    or `dm32cps restore radio-full.dm32bak`.")
+        return 0
 
     if args.cmd == "show":
         try:
