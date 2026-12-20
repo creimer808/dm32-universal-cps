@@ -1,6 +1,6 @@
 # Contributing to DM32-CPS
 
-Contributions are welcome — bug fixes, codeplug/protocol improvements, UI polish, documentation, and hardware test reports on other firmware versions.
+Contributions are welcome: bug fixes, codeplug/protocol improvements, UI polish, documentation, and hardware test reports on other firmware versions.
 
 ## Setup
 

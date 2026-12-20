@@ -41,7 +41,11 @@ ln -sfn ../lib/dm32-cps/dm32cps-cli "$APPDIR/usr/bin/dm32cps-cli"
 cp packaging/linux/dm32-cps.desktop "$APPDIR/dm32-cps.desktop"
 cp packaging/linux/dm32-cps.desktop "$APPDIR/usr/share/applications/dm32-cps.desktop"
 cp assets/dm32-cps.svg "$APPDIR/dm32-cps.svg"
-cp assets/dm32-cps.svg "$APPDIR/.DirIcon"
+if [[ -f build/icons/dm32-cps.png ]]; then
+    cp build/icons/dm32-cps.png "$APPDIR/.DirIcon"
+else
+    cp assets/dm32-cps.svg "$APPDIR/.DirIcon"
+fi
 cp assets/dm32-cps.svg "$APPDIR/usr/share/icons/hicolor/scalable/apps/dm32-cps.svg"
 cp packaging/linux/dm32-cps.xml "$APPDIR/usr/share/mime/packages/dm32-cps.xml"
 cp packaging/linux/99-dm32-cps.rules "$APPDIR/usr/lib/udev/rules.d/99-dm32-cps.rules"

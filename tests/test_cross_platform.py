@@ -41,7 +41,7 @@ class PortDiscoveryTests(unittest.TestCase):
     def test_known_usb_uart_vids_are_preferred(self):
         for vid in (0x1A86, 0x0403, 0x10C4, 0x067B):
             with self.subTest(vid=hex(vid)):
-                self.assertTrue(is_preferred_usb_port("/dev/ttyS0", vid=vid))
+                self.assertTrue(is_preferred_usb_port("/dev/ttyS0", vid=vid, platform="linux"))
                 self.assertTrue(is_preferred_usb_port("COM5", vid=vid, platform="win32"))
 
     def test_linux_patterns(self):
@@ -194,8 +194,9 @@ class PortDiscoveryTests(unittest.TestCase):
         old_last = radio_mod._last_close_time
         radio_mod._last_close_time = 0.0
         self.addCleanup(setattr, radio_mod, "_last_close_time", old_last)
-        with mock.patch.object(radio_mod, "available_ports",
-                               return_value=["/dev/ttyS0", "/dev/ttyUSB0"]), \
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(radio_mod, "available_ports",
+                                  return_value=["/dev/ttyS0", "/dev/ttyUSB0"]), \
                 mock.patch.object(radio_mod.serial, "Serial",
                                   return_value=created_serial) as serial_ctor, \
                 mock.patch.object(radio_mod.time, "sleep"):
@@ -379,8 +380,9 @@ class AppIntegrationTests(unittest.TestCase):
         settings2 = QSettings(
             os.path.join(self.tmp.name, "main2.ini"), QSettings.Format.IniFormat
         )
-        with mock.patch("dm32cps.gui.main_window.available_ports",
-                        return_value=["/dev/ttyS0", "/dev/ttyUSB0"]):
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch("dm32cps.gui.main_window.available_ports",
+                           return_value=["/dev/ttyS0", "/dev/ttyUSB0"]):
             win2 = MainWindow(settings=settings2)
         try:
             self.assertEqual(win2._port(), "/dev/ttyUSB0")
@@ -390,15 +392,16 @@ class AppIntegrationTests(unittest.TestCase):
             self._flush_widgets()
 
     def test_firmware_dialog_preferred_and_empty_ports(self):
-        dlg = FirmwareUpgradeDialog(
-            None,
-            available_ports_fn=lambda: ["/dev/ttyS0", "/dev/ttyUSB0"],
-        )
-        try:
-            self.assertEqual(dlg._port(), "/dev/ttyUSB0")
-        finally:
-            dlg.deleteLater()
-            self._flush_widgets()
+        with mock.patch.object(sys, "platform", "linux"):
+            dlg = FirmwareUpgradeDialog(
+                None,
+                available_ports_fn=lambda: ["/dev/ttyS0", "/dev/ttyUSB0"],
+            )
+            try:
+                self.assertEqual(dlg._port(), "/dev/ttyUSB0")
+            finally:
+                dlg.deleteLater()
+                self._flush_widgets()
 
         empty = FirmwareUpgradeDialog(None, available_ports_fn=lambda: [])
         try:

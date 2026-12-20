@@ -9,19 +9,19 @@ following public reverse-engineering references, which were used as
 cross-checks:
 
 - **[chaffed/CHiRP-DM32UV-Support](https://github.com/chaffed/CHiRP-DM32UV-Support)**
-  (GPL-3.0) — `docs/PROTOCOL.md`, reverse engineered from this exact CPS
+  (GPL-3.0): `docs/PROTOCOL.md`, reverse engineered from this exact CPS
   v1.60 binary with Ghidra, and the CHIRP DM-32UV driver. Source of the
   session sequence, page write rules and many field offsets.
 - **[infamy/DM32-Protocol-Spec](https://github.com/infamy/DM32-Protocol-Spec)**
-  (MIT) — data-structure documentation, memory layout, serial captures and
+  (MIT): data-structure documentation, memory layout, serial captures and
   block inventory.
-- **[infamy/NeonPlug](https://github.com/infamy/NeonPlug)** — reference
+- **[infamy/NeonPlug](https://github.com/infamy/NeonPlug):** reference
   browser CPS whose protocol code validates the spec (no code copied).
 - **[e1ioan/dm32uv-codeplug-studio](https://github.com/e1ioan/dm32uv-codeplug-studio)**
-  (MIT) — `.data` layout notes used to cross-check our own CPS disk-layout
+  (MIT): `.data` layout notes used to cross-check our own CPS disk-layout
   experiments.
-- **[RadioFoundry specifications](https://radiofoundry.org/docs/spec/dm32-stock-codeplug.html)**
-  — stock codeplug notes used as an additional cross-check.
+- **[RadioFoundry specifications](https://radiofoundry.org/docs/spec/dm32-stock-codeplug.html):**
+  stock codeplug notes used as an additional cross-check.
 
 Analysis tooling:
 

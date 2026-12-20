@@ -12,7 +12,7 @@ A short description of what went wrong.
 - **OS / distro:** (e.g., Arch Linux, Ubuntu 24.04)
 - **Python / PySide6 version:** (`python3 --version`)
 - **Radio model & firmware:** (from `dm32cps info`, e.g., `DP570UV / DM32.01.L01.048`)
-- **USB cable chip:** (e.g., CH340, FTDI, CP210x — `lsusb` if unsure)
+- **USB cable chip:** (e.g., CH340, FTDI, CP210x; run `lsusb` if unsure)
 
 ## Steps to reproduce
 1. ...

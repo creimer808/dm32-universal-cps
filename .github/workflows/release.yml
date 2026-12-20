@@ -220,7 +220,7 @@ jobs:
           chown builder:builder "${GITHUB_WORKSPACE}/dist"
           PKGVER="${VERSION//-/_}"
           sed -i "s/^pkgver=.*/pkgver=${PKGVER}/" "${GITHUB_WORKSPACE}/packaging/arch/PKGBUILD"
-          runuser -u builder -- bash -c 'cd "$1/packaging/arch" && DM32_LOCAL_SRC="$1" makepkg --noconfirm' _ "${GITHUB_WORKSPACE}"
+          runuser -u builder -- bash -c 'cd "$1/packaging/arch" && DM32_LOCAL_SRC="$1" makepkg --noconfirm --nodeps' _ "${GITHUB_WORKSPACE}"
           cp "${GITHUB_WORKSPACE}"/packaging/arch/*.pkg.tar.zst "${GITHUB_WORKSPACE}/dist/"
 
       - name: Upload Arch artifacts

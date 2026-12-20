@@ -3,13 +3,13 @@
 DM32-CPS ships as native desktop builds for Windows, macOS, and Linux, plus a
 Python wheel/sdist. Packaging definitions live under `packaging/`:
 
-- `packaging/scripts/build_icons.py` — generates platform icons from `assets/dm32-cps.svg`
-- `packaging/pyinstaller/dm32-cps.spec` — shared PyInstaller spec
-- `packaging/windows/installer.iss` — Inno Setup installer
-- `packaging/macos/create_dmg.sh` — macOS DMG builder
-- `packaging/linux/nfpm.yaml` — `.deb` and `.rpm` definitions
-- `packaging/linux/build_appimage.sh` — AppImage builder
-- `packaging/arch/PKGBUILD` + `packaging/arch/dm32-cps.install` — Arch Linux package
+- `packaging/scripts/build_icons.py`: generates platform icons from `assets/dm32-cps.svg`
+- `packaging/pyinstaller/dm32-cps.spec`: shared PyInstaller spec
+- `packaging/windows/installer.iss`: Inno Setup installer
+- `packaging/macos/create_dmg.sh`: macOS DMG builder
+- `packaging/linux/nfpm.yaml`: `.deb` and `.rpm` definitions
+- `packaging/linux/build_appimage.sh`: AppImage builder
+- `packaging/arch/PKGBUILD` + `packaging/arch/dm32-cps.install`: Arch Linux package
 
 ## Automated releases (GitHub Actions)
 

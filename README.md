@@ -5,7 +5,7 @@
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 ![Built with AI Assistance](https://img.shields.io/badge/built%20with-AI%20assistance-lightgrey)
 
-> **Beta / Pre-release (`v0.1.0`):** DM32-CPS is in active early beta and was **built with AI assistance**. Always read your radio and save a full-page `.dm32bak` backup before writing a codeplug or flashing firmware. Cross-platform builds (Windows, macOS, Linux) are newly introduced—bug reports and hardware test reports are welcome!
+> **Beta / Pre-release (`v0.1.0`):** DM32-CPS is in active early beta and was **built with AI assistance**. Always read your radio and save a full-page `.dm32bak` backup before writing a codeplug or flashing firmware. Cross-platform builds (Windows, macOS, Linux) are newly introduced, so bug reports and hardware test reports are welcome!
 
 A cross-platform programmer (CPS) for **Linux, Windows, and macOS** supporting the **Baofeng DM-32UV / DP570UV** DMR handheld radio. Built by reverse engineering the official Windows **DMR CPS v1.60** package and verifying against real hardware.
 
@@ -65,7 +65,7 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 
 ### Run or install
 
-Run straight from a checkout — you can open the bundled demo codeplug right away without a radio connected:
+Run straight from a checkout; you can open the bundled demo codeplug right away without a radio connected:
 
 ```sh
 ./tools/dm32-cps examples/demo.data   # GUI with the sample codeplug
@@ -115,7 +115,7 @@ The **Channels** workspace pairs a sortable, filterable table with an inline **D
 Expand any section below to see the panel and how to configure it.
 
 <details>
-<summary><strong>Zones</strong> (<code>Ctrl+3</code>) — organize channels into switchable banks</summary>
+<summary><strong>Zones</strong> (<code>Ctrl+3</code>): organize channels into switchable banks</summary>
 
 Zones control which channels appear together when you turn the radio's zone selector. Click **Add zone** or **Edit…** to name a zone and pick its ordered list of channel numbers. A channel can belong to multiple zones (for example, calling channels in both *Analog Rpts* and *Simplex & Lab*).
 
@@ -124,7 +124,7 @@ Zones control which channels appear together when you turn the radio's zone sele
 </details>
 
 <details>
-<summary><strong>Scan Lists</strong> (<code>Ctrl+4</code>) — choose which channels to scan together</summary>
+<summary><strong>Scan Lists</strong> (<code>Ctrl+4</code>): choose which channels to scan together</summary>
 
 Create scan lists with the channels you want to monitor, then assign a scan list to individual channels in the **Channels** inspector. Each scan list sets its CTC detection mode, TX channel behavior (current, last active, or designated), and hang time.
 
@@ -133,7 +133,7 @@ Create scan lists with the channels you want to monitor, then assign a scan list
 </details>
 
 <details>
-<summary><strong>Talk Groups</strong> (<code>Ctrl+5</code>) — digital DMR contacts</summary>
+<summary><strong>Talk Groups</strong> (<code>Ctrl+5</code>): digital DMR contacts</summary>
 
 Add DMR contacts with a name, DMR ID, and call type (**Group Call** for talk groups like `9` or `3100`, **Private Call** for Parrot `9990` or individual operators, and **All Call** for `16777215`). DM32-CPS keeps the contact index tables and channel references in sync automatically and supports CSV import/export under **More**.
 
@@ -142,7 +142,7 @@ Add DMR contacts with a name, DMR ID, and call type (**Group Call** for talk gro
 </details>
 
 <details>
-<summary><strong>RX Group Lists</strong> (<code>Ctrl+6</code>) — listen to multiple talk groups on one channel</summary>
+<summary><strong>RX Group Lists</strong> (<code>Ctrl+6</code>): listen to multiple talk groups on one channel</summary>
 
 An RX group list lets a digital channel unmute for several talk groups on the same time slot without switching channels. Create a group, add talk group IDs, and assign it in a channel's **DMR** tab.
 
@@ -151,7 +151,7 @@ An RX group list lets a digital channel unmute for several talk groups on the sa
 </details>
 
 <details>
-<summary><strong>Radio IDs</strong> (<code>Ctrl+7</code>) — your DMR operator ID(s)</summary>
+<summary><strong>Radio IDs</strong> (<code>Ctrl+7</code>): your DMR operator ID(s)</summary>
 
 Enter one or more 7-digit DMR IDs with short labels (for example, handheld vs. mobile callsign tags) and select which Radio ID each digital channel transmits with.
 
@@ -160,7 +160,7 @@ Enter one or more 7-digit DMR IDs with short labels (for example, handheld vs. m
 </details>
 
 <details>
-<summary><strong>Encryption Keys</strong> (<code>Ctrl+8</code>) — manage the 32 DMR privacy key slots</summary>
+<summary><strong>Encryption Keys</strong> (<code>Ctrl+8</code>): manage the 32 DMR privacy key slots</summary>
 
 Add, edit, rotate in place, or clear keys across slots 1–32 (`Custom`, `ARC4`, `AES128`, `AES256`) with built-in cryptographically random key generation. Key material stays masked by default unless you check **Show key material**, and the table warns which channels reference each key.
 
@@ -171,7 +171,7 @@ Add, edit, rotate in place, or clear keys across slots 1–32 (`Custom`, `ARC4`,
 </details>
 
 <details>
-<summary><strong>Radio Settings</strong> (<code>Ctrl+9</code>) — display, audio, calls, GPS and recording</summary>
+<summary><strong>Radio Settings</strong> (<code>Ctrl+9</code>): display, audio, calls, GPS and recording</summary>
 
 Organized into four tabs: **Display & Power** (startup text, Allow Reset, auto power-off, backlight, screen colors), **Audio & Tones** (beeps, TOT timeout, VOX, mic gains), **Calls & Signaling** (call hold, decode permissions, SMS), and **GPS & Recording** (GPS mode, UTC offset, dual watch, recording). Changes stay pending until you click **Apply changes** or **Revert**.
 
@@ -180,7 +180,7 @@ Organized into four tabs: **Display & Power** (startup text, Allow Reset, auto p
 </details>
 
 <details>
-<summary><strong>Key Functions</strong> (<code>Ctrl+0</code>) — side keys, programmable keys and keypad lock</summary>
+<summary><strong>Key Functions</strong> (<code>Ctrl+0</code>): side keys, programmable keys and keypad lock</summary>
 
 Assign short-press and long-press actions for **SK1**, **SK2**, **TK**, **P1**, **P2**, and **P3**, plus automatic keypad lock, knob lock, side-key lock, lock delay, and long-press duration. Click **Apply changes** when finished.
 
@@ -189,7 +189,7 @@ Assign short-press and long-press actions for **SK1**, **SK2**, **TK**, **P1**, 
 </details>
 
 <details>
-<summary><strong>Serial Log</strong> (<code>Ctrl+Shift+L</code>) — session trace and troubleshooting</summary>
+<summary><strong>Serial Log</strong> (<code>Ctrl+Shift+L</code>): session trace and troubleshooting</summary>
 
 Shows timestamped radio reads, writes, CH340 bit-7 corrections, validation checks, and snapshot paths. Use **Copy log** when filing a bug report.
 
@@ -198,7 +198,7 @@ Shows timestamped radio reads, writes, CH340 bit-7 corrections, validation check
 </details>
 
 <details>
-<summary><strong>Full-Page Backup & Restore</strong> (<strong>Tools</strong> menu) — complete radio snapshots</summary>
+<summary><strong>Full-Page Backup & Restore</strong> (<strong>Tools</strong> menu): complete radio snapshots</summary>
 
 Use **Tools → Full-Page Backup…** to save every live page (including calibration pages `0x02` and `0x69`) to a `.dm32bak` file. **Tools → Restore Full-Page Backup…** compares the backup against the radio in read-only mode first and blocks writing calibration pages unless you explicitly opt in and type `RESTORE CALIBRATION`.
 
@@ -207,7 +207,7 @@ Use **Tools → Full-Page Backup…** to save every live page (including calibra
 </details>
 
 <details>
-<summary><strong>Firmware Upgrade</strong> (<strong>Tools</strong> menu) — validated bootloader flashing</summary>
+<summary><strong>Firmware Upgrade</strong> (<strong>Tools</strong> menu): validated bootloader flashing</summary>
 
 **Tools → Firmware Upgrade…** validates `BFUV32-V2` firmware `.bin` files (optional SHA-256 check and firmware-family guard), walks through the pre-flight checklist (**Allow Reset** enabled + full-page backup taken), explains how to enter bootloader mode (`SK1 + PTT` on power-on), and flashes with progress tracking.
 
@@ -300,4 +300,4 @@ QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 
 Protocol documentation and layouts were reconstructed from the official DMR CPS v1.60 package and cross-checked against public community specs; see [`CREDITS.md`](CREDITS.md) and [`docs/REPORT.md`](docs/REPORT.md).
 
-Licensed under the **MIT License** — see [`LICENSE`](LICENSE).
+Licensed under the **MIT License** (see [`LICENSE`](LICENSE)).

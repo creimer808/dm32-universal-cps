@@ -10,7 +10,7 @@ DM32-CPS reads, edits, and writes radio codeplugs (`.data`), full-page backups (
 
 ## Reporting a vulnerability
 
-If you find a security issue — for example, unsafe file parsing, command injection, credential leakage, or a bug that could silently corrupt calibration/flash pages — please report it responsibly:
+If you find a security issue (for example, unsafe file parsing, command injection, credential leakage, or a bug that could silently corrupt calibration/flash pages), please report it responsibly:
 
 - Open a GitHub Security Advisory on the repository, or
 - Contact the maintainer directly (see commit history for contact email).
