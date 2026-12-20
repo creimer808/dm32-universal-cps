@@ -415,8 +415,11 @@ FIELD_HELP: dict[str, tuple[str, str]] = {
     ),
     "settings.allow_reset": (
         "Allow reset via menu",
-        "Allows the radio's menu to perform a reset. Turn it off to prevent "
-        "accidental resets from the menu.",
+        "Allows a factory reset of the radio (for example by holding SK1 + SK2 "
+        "while turning it on). Baofeng's firmware update guide says to enable "
+        "this before updating firmware, because the radio needs a reset "
+        "afterwards. A factory reset erases your channels, so read the radio "
+        "first to keep a snapshot.",
     ),
     "settings.auto_power_off": (
         "Auto power off",
@@ -810,7 +813,6 @@ NEEDS_REVIEW: frozenset[str] = frozenset({
     "channel.aprs_ptt_digital",
     "scan.ctc_mode",
     "scan.hang_time",
-    "settings.allow_reset",
     "settings.backlight_duration",
     "settings.menu_exit_time",
     "settings.tx_backlight_delay",
