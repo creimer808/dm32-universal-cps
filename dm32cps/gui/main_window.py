@@ -35,7 +35,8 @@ from .pages import (
     RadioIdsPage, RxGroupsPage, ScansPage, SettingsPage, TalkGroupsPage,
     ZonesPage,
 )
-from .theme import DARK, ui_scale
+from .preferences import PreferencesDialog
+from .theme import ui_scale
 from .widgets import icon_button, make_button, mono_font, repolish
 
 
@@ -63,6 +64,7 @@ SHORTCUT_ROWS = [
     ("Edit", "Delete", "Delete selected item in a list"),
     ("Edit", "Ctrl+C", "Copy selected table row as tab-separated text"),
     ("Edit", "Ctrl+F", "Filter the current list"),
+    ("Edit", "Ctrl+,", "Open preferences"),
     ("Edit", "F7", "Validate codeplug"),
     ("Edit", "Ctrl+Enter", "Apply changes in channel editor"),
     ("Radio", "Ctrl+R", "Read from radio"),
@@ -153,7 +155,7 @@ class MainWindow(QMainWindow):
         self._saved_port = ""
         self._recent_actions: list[QAction] = []
         self.setWindowTitle(APP_NAME)
-        self.setWindowIcon(icons.icon("channels", DARK["accent"]))
+        icons.bind_icon(self, "channels", "accent")
         self.resize(1280, 820)
         self.setMinimumSize(680, 480)
         self.setAcceptDrops(True)
@@ -197,7 +199,7 @@ class MainWindow(QMainWindow):
                      tip: str = "", *, checkable: bool = False) -> QAction:
         act = QAction(text, self)
         if icon_name:
-            act.setIcon(icons.icon(icon_name))
+            icons.bind_icon(act, icon_name)
         if shortcut:
             act.setShortcut(QKeySequence(shortcut))
         act.setToolTip(tip or text.replace("…", ""))
@@ -230,6 +232,9 @@ class MainWindow(QMainWindow):
                                             "Delete the selected item")
         self.act_find = self._make_action("Filter List", "Ctrl+F", self._context_find, "search",
                                           "Focus the list filter (Ctrl+F)")
+        self.act_preferences = self._make_action(
+            "Preferences…", "Ctrl+,", self.show_preferences, None,
+            "Change appearance and help settings (Ctrl+,)")
         self.act_read = self._make_action("Read from Radio", "Ctrl+R", self.read_radio, "read",
                                           "Download the codeplug from the connected radio (Ctrl+R)")
         self.act_write = self._make_action("Write to Radio…", "Ctrl+W", self.write_radio, "write",
@@ -268,7 +273,8 @@ class MainWindow(QMainWindow):
         self.page_action_group.setExclusive(True)
         self.page_actions: list[QAction] = []
         for i, (title, icon_name, _cls, shortcut) in enumerate(PAGE_SPECS):
-            act = QAction(icons.icon(icon_name), title, self)
+            act = QAction(title, self)
+            icons.bind_icon(act, icon_name)
             act.setCheckable(True)
             if shortcut:
                 act.setShortcut(QKeySequence(shortcut))
@@ -298,6 +304,8 @@ class MainWindow(QMainWindow):
         m_edit.addAction(self.act_delete)
         m_edit.addSeparator()
         m_edit.addAction(self.act_find)
+        m_edit.addSeparator()
+        m_edit.addAction(self.act_preferences)
         m_edit.addSeparator()
         m_edit.addAction(self.act_validate)
 
@@ -364,7 +372,7 @@ class MainWindow(QMainWindow):
         bl.setContentsMargins(2, 0, 0, 0)
         bl.setSpacing(8)
         self.brand_logo = QLabel()
-        self.brand_logo.setPixmap(icons.colored_pixmap("channels", DARK["accent"], 24))
+        icons.bind_pixmap(self.brand_logo, "channels", "accent", 24)
         self.brand_logo.setFixedSize(24, 24)
         self.brand_text = QWidget()
         btl = QVBoxLayout(self.brand_text)
@@ -424,7 +432,8 @@ class MainWindow(QMainWindow):
         self.nav.setAccessibleName("Codeplug sections")
         self._nav_titles = []
         for (title, icon_name, _cls, shortcut) in PAGE_SPECS:
-            item = QListWidgetItem(icons.icon(icon_name), title)
+            item = QListWidgetItem(title)
+            icons.bind_icon(item, icon_name)
             tip = f"{title} ({shortcut})" if shortcut else title
             item.setToolTip(tip)
             self.nav.addItem(item)
@@ -1396,6 +1405,10 @@ class MainWindow(QMainWindow):
 
     def show_dmr_basics(self):
         dlg = GlossaryDialog(self)
+        dlg.exec()
+
+    def show_preferences(self):
+        dlg = PreferencesDialog(self)
         dlg.exec()
 
     def show_shortcuts_dialog(self):
