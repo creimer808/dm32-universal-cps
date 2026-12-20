@@ -1031,19 +1031,38 @@ class ThemeManager(QObject):
 
     def apply(self, app: QApplication) -> None:
         self._app = app
-        app.setStyle("Fusion")
-        app.setPalette(build_palette(self._colors))
+        # Re-setting the style repolishes every widget; only do it once.
+        # (With a stylesheet active, app.style() is Qt's stylesheet proxy, so
+        # its name cannot tell us; remember that we set Fusion instead.)
+        if not app.property("dm32cps_fusion"):
+            app.setStyle("Fusion")
+            app.setProperty("dm32cps_fusion", True)
         base_pt = base_point_size()
         if app.property("dm32cps_base_pt") is None:
             app.setProperty("dm32cps_base_pt", base_pt)
         ui_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.GeneralFont).family()
         mono_family = QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont).family()
-        app.setStyleSheet(build_stylesheet(
+        sheet = build_stylesheet(
             base_pt=base_pt,
             ui_family=ui_family or "Adwaita Sans",
             mono_family=mono_family or "monospace",
             colors=self._colors,
-        ))
+        )
+        # Replacing one app stylesheet with another makes Qt repolish every
+        # widget against both sheets (~1 s for the main window). Clearing
+        # first and then applying is ~7x faster. Window updates are paused
+        # so the brief unstyled state is never painted.
+        windows = [w for w in app.topLevelWidgets() if w.isVisible() and w.updatesEnabled()]
+        for w in windows:
+            w.setUpdatesEnabled(False)
+        try:
+            app.setPalette(build_palette(self._colors))
+            if app.styleSheet():
+                app.setStyleSheet("")
+            app.setStyleSheet(sheet)
+        finally:
+            for w in windows:
+                w.setUpdatesEnabled(True)
 
     def _path_for_name(self, name: str) -> Path:
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "scheme"

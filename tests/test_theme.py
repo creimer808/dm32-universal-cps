@@ -165,6 +165,34 @@ class ThemeEngineTests(unittest.TestCase):
         self.assertEqual(self.manager.effective_base(), "dark")
         self.assertEqual(len(emitted), 1)
 
+    def test_theme_switch_clears_old_stylesheet_first(self):
+        """Swapping one full app stylesheet for another makes Qt repolish every
+        widget against both sheets (~1 s for the main window); clearing first
+        is ~7x faster. The switch must also re-enable window updates."""
+        from unittest import mock
+        from PySide6.QtWidgets import QWidget
+        self.manager.set_mode("dark")
+        window = QWidget()
+        window.show()
+        self.app.processEvents()
+        calls: list[str] = []
+        real = QApplication.setStyleSheet
+
+        def record(app, sheet):
+            calls.append(sheet)
+            real(app, sheet)
+
+        with mock.patch.object(QApplication, "setStyleSheet", record), \
+                mock.patch.object(QApplication, "setStyle") as set_style:
+            self.manager.set_mode("light")
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[0], "")
+        self.assertIn(self.manager.colors()["window"], calls[1])
+        set_style.assert_not_called()  # already Fusion; resetting it repolishes everything
+        self.assertTrue(window.updatesEnabled())
+        window.close()
+        window.deleteLater()
+
     def test_icons_retint_on_change(self):
         self.manager.set_mode("dark")
         action = QAction("Test")

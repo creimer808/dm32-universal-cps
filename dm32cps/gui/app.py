@@ -16,7 +16,9 @@ from .theme import ThemeManager
 
 def apply_theme(app: QApplication, settings: QSettings | None = None,
                 manager: ThemeManager | None = None) -> None:
-    app.setStyle("Fusion")
+    if not app.property("dm32cps_fusion"):
+        app.setStyle("Fusion")
+        app.setProperty("dm32cps_fusion", True)
     font = app.font()
     base_pt = font.pointSizeF() if font.pointSizeF() > 0 else 10.0
     app.setProperty("dm32cps_base_pt", base_pt)
