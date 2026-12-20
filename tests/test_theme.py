@@ -11,7 +11,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QEvent, QSettings, Qt
 from PySide6.QtGui import QAction, QColor, QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -65,6 +65,8 @@ class ThemeEngineTests(unittest.TestCase):
 
     def tearDown(self):
         self.app.processEvents()
+        # deleteLater() only runs from an event loop; flush it so windows are freed.
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.tmp.cleanup()
 
     def test_light_dark_keys_match(self):

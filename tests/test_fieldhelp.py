@@ -96,6 +96,8 @@ class FieldHelpTests(unittest.TestCase):
     def tearDown(self):
         self.controller.set_enabled(True)
         self.app.processEvents()
+        # deleteLater() only runs from an event loop; flush it so windows are freed.
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.tmp.cleanup()
 
     def test_attach_unknown_key_raises(self):

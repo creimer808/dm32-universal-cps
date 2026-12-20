@@ -1245,9 +1245,8 @@ class MainWindow(QMainWindow):
             self.radio_label.setText(text)
             self.radio_label.setToolTip(info.summary())
         elif cp is not None:
-            fw = cp.meta.get("firmware") or "unknown firmware"
-            self.radio_label.setText(f"No radio connected\nFile firmware: {fw}")
-            self.radio_label.setToolTip("")
+            self.radio_label.setText("No radio connected")
+            self.radio_label.setToolTip("Read from the radio to identify it (Ctrl+R)")
         else:
             self.radio_label.setText("Not connected")
             self.radio_label.setToolTip("Read from the radio to identify it (Ctrl+R)")

@@ -722,8 +722,8 @@ QListWidget#NavList {{
     padding: 0;
 }}
 QListWidget#NavList::item {{
-    padding: 7px 9px;
-    margin: 1px 0;
+    padding: 5px 9px;
+    margin: 0;
     border-left: 2px solid transparent;
     border-radius: 4px;
     color: {c["text_secondary"]};
@@ -735,7 +735,7 @@ QListWidget#NavList::item:selected {{
     color: {c["text"]};
 }}
 QListWidget#NavList[collapsed="true"]::item {{
-    padding: 7px 4px;
+    padding: 5px 4px;
     border-left: 2px solid transparent;
 }}
 QListWidget#NavList[collapsed="true"]::item:selected {{

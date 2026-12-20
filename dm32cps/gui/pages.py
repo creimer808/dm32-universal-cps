@@ -672,8 +672,8 @@ class OverviewPage(BasePage):
         self.validation_view.setVisible(False)
         vl.addWidget(self.validation_view, 1)
         val_note = QLabel(
-            "Structural check of known fields only. Review edits in the official CPS "
-            "or keep a backup before transmitting with modified channel data."
+            "Structural check of known fields only. It cannot tell whether a "
+            "frequency or tone is right for your repeater."
         )
         val_note.setObjectName("HintSmall")
         val_note.setWordWrap(True)
@@ -738,13 +738,15 @@ class OverviewPage(BasePage):
         self.stack.setCurrentWidget(self.summary_scroll)
         info = self.ctx.radio_info
         meta = cp.meta
+        fw = meta.get("firmware")
+        fw_suffix = f" · firmware {fw}" if fw else ""
         if getattr(self.ctx, "path", None):
             self.file_title.setText(os.path.basename(self.ctx.path))
-            self.file_path.setText(str(self.ctx.path))
+            self.file_path.setText(f"{self.ctx.path}{fw_suffix}")
         else:
             self.file_title.setText("Radio codeplug")
             port = (info.port if info else meta.get("port")) or "serial port"
-            self.file_path.setText(f"Read from {port} · not saved to a .data file")
+            self.file_path.setText(f"Read from {port} · not saved to a .data file{fw_suffix}")
         self.stat_values["channels"].setText(str(cp.channel_count))
         self.stat_values["zones"].setText(str(cp.zone_count))
         self.stat_values["scans"].setText(str(cp.scan_count))

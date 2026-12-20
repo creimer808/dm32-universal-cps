@@ -11,7 +11,7 @@ import unittest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from PySide6.QtCore import QSettings, Qt
+from PySide6.QtCore import QEvent, QSettings, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import (
@@ -102,6 +102,8 @@ class _WindowTestCase(unittest.TestCase):
             except Exception:
                 pass
         self.app.processEvents()
+        # deleteLater() only runs from an event loop; flush it so windows are freed.
+        QApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.tmp.cleanup()
 
     def make_window(self, path=None, cp=None, width=1280, height=820) -> MainWindow:
