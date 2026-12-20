@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+backups/
+*.dm32bak
+*.data
+!tests/fixtures/*.data
+*.png
+!docs/screenshots/*.png

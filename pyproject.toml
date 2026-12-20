@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dm32-cps"
+version = "1.0.0"
+description = "Linux-native programmer (CPS) for the Baofeng DM-32UV / DP570UV DMR radio"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "GPL-3.0-or-later"}
+dependencies = ["pyserial>=3.5", "PySide6>=6.5"]
+
+[project.scripts]
+dm32cps = "dm32cps.cli:main"
+dm32cps-gui = "dm32cps.gui.app:main"
+
+[tool.setuptools.packages.find]
+include = ["dm32cps*"]
+
+[tool.setuptools.package-data]
+"dm32cps.gui" = ["assets/*.svg"]
