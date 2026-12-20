@@ -10,13 +10,16 @@ hardware.
 ## Features
 
 - **Desktop GUI** (PySide6) with a dark, keyboard-friendly layout.
-- **Radio read / write / backup** over the USB programming cable (CH340,
+- **Radio read / write / snapshots** over the USB programming cable (CH340,
   FTDI, CP210x — anything that creates `/dev/ttyUSB*` or `/dev/ttyACM*`):
   - Read the codeplug from the radio (identify, scan pages, read, validate).
   - Write a codeplug with a **dry-run plan** and explicit confirmation:
     only pages that differ are written, in the vendor CPS order, and each
     page is read back and byte-compared after writing.
-  - Full radio backup (`.dm32bak`) of every live 4 KiB page.
+  - Every read saves a restorable `.data` snapshot in
+    `~/.local/share/dm32cps/snapshots/` (**File → Open Snapshot…**, then
+    **Write to Radio** to restore).
+  - Full live-page dump (`.dm32bak`, calibration included) from the CLI.
   - Read/write passwords supported by the protocol (prompted when needed).
 - **Codeplug editing**:
   - Channels: name, RX/TX frequency, Analog/Digital, power, bandwidth, tones
@@ -91,14 +94,15 @@ launcher after `install.sh`.
 ### Typical workflow
 
 1. Connect the radio, switch it on, click **Read from radio** in the sidebar
-   (or press `Ctrl+R`). The first read also saves a backup in `backups/`.
+   (or press `Ctrl+R`). Every read also saves a snapshot of what was on the
+   radio in `~/.local/share/dm32cps/snapshots/`.
 2. Edit channels/zones/contacts/settings in the tabs.
 3. Optionally **Save** or **Save As** a `.data` file (`Ctrl+S`).
 4. Click **Write to radio…** (`Ctrl+W`). The app first reads and compares
    pages, shows exactly which pages will be written, asks for confirmation,
    then writes and verifies each page.
-5. **Backup radio** (`Ctrl+B`) reads every live page (including calibration
-   and vendor-only pages) into a timestamped `.dm32bak` in `backups/`.
+5. To undo a write, choose **File → Open Snapshot…**, pick the snapshot
+   taken before the change, and **Write to radio** again.
 
 ### Desktop interface
 
@@ -135,7 +139,7 @@ Keyboard shortcuts (also listed in **Help → Keyboard Shortcuts**, `F1`):
 | --- | --- |
 | Open `.data` / Save / Save As | `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` |
 | Undo codeplug change | `Ctrl+Z` (text fields keep their own undo) |
-| Read from radio / Write to radio / Backup radio | `Ctrl+R` / `Ctrl+W` / `Ctrl+B` |
+| Read from radio / Write to radio | `Ctrl+R` / `Ctrl+W` |
 | Rescan serial ports | `F5` |
 | Filter current list | `Ctrl+F` |
 | Edit selected item / focus channel editor | `Enter` or `F2` |
@@ -191,7 +195,6 @@ tools/
 docs/
   REPORT.md       REA findings, validation evidence, limitations
   rea-evidence/   raw REA Evidence JSON from the CPS binary analysis
-backups/          local radio backups (ignored by git, contains user data)
 ```
 
 ## Testing
@@ -212,8 +215,8 @@ adaptation, theme contrast, and session persistence.
 
 ## Safety and limitations
 
-- This is **unofficial software**. Keep a full backup (`Backup radio`)
-  before writing. The real-hardware write path was tested by changing one
+- This is **unofficial software**. Read the radio before writing so a
+  snapshot exists, and keep a CLI `backup` (`.dm32bak`) of every live page. The real-hardware write path was tested by changing one
   settings page and restoring it; channel/contact/zone writes and the
   encryption key page are validated in the emulator and through the official
   CPS loading a generated `.data` file, but have not each been exercised on

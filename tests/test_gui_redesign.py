@@ -359,14 +359,14 @@ class DesktopConventionTests(_WindowTestCase):
         self.assertEqual(w.act_undo.shortcut(), QKeySequence("Ctrl+Z"))
         self.assertEqual(w.act_read.shortcut(), QKeySequence("Ctrl+R"))
         self.assertEqual(w.act_write.shortcut(), QKeySequence("Ctrl+W"))
-        self.assertEqual(w.act_backup.shortcut(), QKeySequence("Ctrl+B"))
+        # Backup Radio was replaced by read snapshots (design 2026-12-19).
+        self.assertFalse(hasattr(w, "act_backup"))
         menu_titles = [a.text().replace("&", "") for a in w.menuBar().actions()]
         self.assertEqual(menu_titles, ["File", "Edit", "Radio", "View", "Help"])
         toolbar_actions = w.toolbar.actions()
         self.assertIn(w.act_open, toolbar_actions)
         self.assertIn(w.act_read, toolbar_actions)
         self.assertIn(w.act_write, toolbar_actions)
-        self.assertIn(w.act_backup, toolbar_actions)
         # Page context actions update labels and availability with navigation.
         w.go_to_page(1, focus=False)
         self.app.processEvents()
@@ -598,6 +598,39 @@ class DialogAndTaskTests(_WindowTestCase):
         self.assertGreaterEqual(_contrast(DARK["danger_text"], DARK["danger_bg"]), 4.5)
         self.assertGreaterEqual(_contrast(DARK["focus"], DARK["input"]), 3.0)
         self.assertGreaterEqual(_contrast(DARK["border_strong"], DARK["input"]), 3.0)
+
+    def test_read_saves_restorable_snapshot(self):
+        from unittest import mock
+        from dm32cps.image import load_data_file
+        from dm32cps.radio import RadioInfo
+        snap_dir = os.path.join(self.tmp.name, "snapshots")
+        w = self.make_window()
+        with mock.patch.object(MainWindow, "snapshot_dir", return_value=snap_dir):
+            w._on_read_done(_make_codeplug(), RadioInfo(port="/dev/null", model="DP570UV",
+                                                        firmware="DM32.01.L01.048"))
+        files = [f for f in os.listdir(snap_dir) if f.startswith("radio-read-")]
+        self.assertEqual(len(files), 1)
+        self.assertTrue(files[0].endswith(".data"))
+        restored = load_data_file(os.path.join(snap_dir, files[0]))
+        self.assertEqual(restored.get_channel(2).name, "BM CO 3108")
+        # The window's codeplug came from the radio, so Save must not overwrite the snapshot.
+        self.assertIsNone(w.path)
+        # Opening a snapshot keeps it unsaved too, ready to write back to the radio.
+        w.open_snapshot_path(os.path.join(snap_dir, files[0]))
+        self.assertIsNone(w.path)
+        self.assertEqual(w.codeplug.get_channel(2).name, "BM CO 3108")
+
+    def test_read_succeeds_when_snapshot_dir_unwritable(self):
+        from unittest import mock
+        from dm32cps.radio import RadioInfo
+        blocker = os.path.join(self.tmp.name, "not-a-dir")
+        with open(blocker, "w") as fh:
+            fh.write("x")
+        w = self.make_window()
+        with mock.patch.object(MainWindow, "snapshot_dir", return_value=os.path.join(blocker, "snap")):
+            w._on_read_done(_make_codeplug(), RadioInfo(model="DP570UV"))
+        self.assertIsNotNone(w.codeplug)
+        self.assertIn("Snapshot not saved", w.log_page.view.toPlainText())
 
     def test_codec_empty_channel_initialization_keeps_page_size(self):
         cp = load_data_bytes(bytes(base_template()))

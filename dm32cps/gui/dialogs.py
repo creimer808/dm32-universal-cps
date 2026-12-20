@@ -1411,8 +1411,8 @@ class WriteConfirmDialog(QDialog):
         warn = QLabel(
             "Keep the radio powered on and the cable connected while writing. "
             "Do not disconnect or power off the radio until verification finishes. "
-            "This program is unofficial and comes with no warranty; keep a backup "
-            "(Backup Radio saves every live page)."
+            "This program is unofficial and comes with no warranty. Each Read from "
+            "Radio saves a snapshot you can restore with File → Open Snapshot."
         )
         warn.setWordWrap(True)
         wl.addWidget(warn)

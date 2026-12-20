@@ -6,7 +6,7 @@ import datetime as _dt
 import os
 import traceback
 
-from PySide6.QtCore import QSettings, QSize, Qt, QThread, QTimer, Signal
+from PySide6.QtCore import QSettings, QSize, QStandardPaths, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
     QAction, QActionGroup, QDragEnterEvent, QDropEvent, QGuiApplication,
     QKeySequence,
@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME, __version__, protocol as p
-from ..backup import RadioBackup, read_full_backup
 from ..codec import Codeplug
 from ..image import (
     execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
@@ -37,7 +36,6 @@ from .pages import (
 from .theme import DARK, ui_scale
 from .widgets import icon_button, make_button, mono_font, repolish
 
-BACKUP_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "backups")
 
 PAGE_SPECS = [
     ("Overview", "overview", OverviewPage, "Ctrl+1"),
@@ -67,7 +65,6 @@ SHORTCUT_ROWS = [
     ("Edit", "Ctrl+Enter", "Apply changes in channel editor"),
     ("Radio", "Ctrl+R", "Read from radio"),
     ("Radio", "Ctrl+W", "Write to radio (plan and confirm)"),
-    ("Radio", "Ctrl+B", "Backup radio"),
     ("Radio", "F5", "Rescan serial ports"),
     ("View", "F9", "Toggle navigation pane"),
     ("View", "F6", "Toggle channel details pane"),
@@ -235,8 +232,9 @@ class MainWindow(QMainWindow):
                                           "Download the codeplug from the connected radio (Ctrl+R)")
         self.act_write = self._make_action("Write to Radio…", "Ctrl+W", self.write_radio, "write",
                                            "Compare pages, confirm, then write and verify (Ctrl+W)")
-        self.act_backup = self._make_action("Backup Radio", "Ctrl+B", self.backup_radio, "backup",
-                                            "Read every live page into a backup file (Ctrl+B)")
+        self.act_open_snapshot = self._make_action(
+            "Open Snapshot…", None, self.open_snapshot_dialog, "backup",
+            "Open a copy saved automatically when you read the radio; write it back to restore")
         self.act_rescan_ports = self._make_action("Rescan Serial Ports", "F5", self._rescan_ports,
                                                   "refresh", "Rescan serial ports (F5)")
         self.act_nav_pane = self._make_action("Navigation Pane", "F9", None, "panelleft",
@@ -272,6 +270,7 @@ class MainWindow(QMainWindow):
         m_file = mb.addMenu("&File")
         m_file.addAction(self.act_open)
         self.recent_menu = m_file.addMenu("Open Recent")
+        m_file.addAction(self.act_open_snapshot)
         m_file.addSeparator()
         m_file.addAction(self.act_save)
         m_file.addAction(self.act_save_as)
@@ -293,7 +292,6 @@ class MainWindow(QMainWindow):
         m_radio = mb.addMenu("&Radio")
         m_radio.addAction(self.act_read)
         m_radio.addAction(self.act_write)
-        m_radio.addAction(self.act_backup)
         m_radio.addSeparator()
         m_radio.addAction(self.act_rescan_ports)
         self.port_menu = m_radio.addMenu("Serial Port")
@@ -326,7 +324,6 @@ class MainWindow(QMainWindow):
         tb.addSeparator()
         tb.addAction(self.act_read)
         tb.addAction(self.act_write)
-        tb.addAction(self.act_backup)
         tb.addSeparator()
         tb.addAction(self.act_validate)
         self.toolbar = tb
@@ -496,7 +493,7 @@ class MainWindow(QMainWindow):
         # shortcut map is explicit for pages that are not menu-backed.
         for act in (self.act_open, self.act_save, self.act_save_as, self.act_quit,
                     self.act_undo, self.act_validate, self.act_edit, self.act_find,
-                    self.act_read, self.act_write, self.act_backup,
+                    self.act_read, self.act_write,
                     self.act_rescan_ports, self.act_nav_pane, self.act_details,
                     self.act_shortcuts, *self.page_actions):
             self.addAction(act)
@@ -1042,7 +1039,7 @@ class MainWindow(QMainWindow):
             (self.act_validate, has_cp and not busy),
             (self.act_read, not busy),
             (self.act_write, has_cp and not busy),
-            (self.act_backup, not busy),
+            (self.act_open_snapshot, not busy),
             (self.act_rescan_ports, not busy),
         ):
             act.setEnabled(enabled)
@@ -1378,7 +1375,8 @@ class MainWindow(QMainWindow):
             "<p>Protocol and codeplug layouts were reverse engineered from the official "
             "DMR CPS v1.60 (with REA/Ghidra) and cross-checked against hardware.</p>"
             "<p>This software is not affiliated with or endorsed by Baofeng. "
-            "Writing a codeplug is at your own risk — keep a backup.</p>",
+            "Writing a codeplug is at your own risk. Every read from the radio saves a "
+            "snapshot you can restore with File → Open Snapshot.</p>",
         )
 
     def show_shortcuts_dialog(self):
@@ -1518,6 +1516,73 @@ class MainWindow(QMainWindow):
             return
         self._read_radio_start(None)
 
+    @staticmethod
+    def snapshot_dir() -> str:
+        """Folder for the codeplug copies saved on every radio read."""
+        base = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.GenericDataLocation)
+        if not base:
+            base = os.path.join(os.path.expanduser("~"), ".local", "share")
+        return os.path.join(base, "dm32cps", "snapshots")
+
+    def _save_snapshot(self, cp: Codeplug) -> str | None:
+        """Save a restorable .data copy of a codeplug just read from the radio."""
+        folder = self.snapshot_dir()
+        stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        path = os.path.join(folder, f"radio-read-{stamp}.data")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            save_data_file(cp, path)
+        except Exception as exc:  # noqa: BLE001 - a snapshot must never fail the read
+            self.log_page.append(f"Snapshot not saved: {exc}")
+            return None
+        return path
+
+    def _on_read_done(self, cp: Codeplug, info: RadioInfo) -> None:
+        self.codeplug = cp
+        self.path = None
+        self.radio_info = info
+        self.undo_stack.clear()
+        snap = self._save_snapshot(cp)
+        self.refresh_all()
+        msg = f"Read {cp.channel_count} channels from {info.model} ({info.firmware})."
+        if snap:
+            msg += f" Snapshot saved: {snap}"
+        self.status(msg)
+        self.log_page.append(msg)
+        self.go_to_page(1, focus=True)
+
+    def open_snapshot_dialog(self):
+        if self._is_busy():
+            return
+        if not self._confirm_discard():
+            return
+        folder = self.snapshot_dir()
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Open radio snapshot", folder if os.path.isdir(folder) else "",
+            "CPS codeplug (*.data);;All files (*)",
+        )
+        if path:
+            self.open_snapshot_path(path)
+
+    def open_snapshot_path(self, path: str) -> bool:
+        """Open a snapshot as an unsaved codeplug so Save never overwrites it."""
+        try:
+            cp = load_data_file(path)
+        except Exception as exc:  # noqa: BLE001
+            QMessageBox.critical(self, "Cannot open snapshot",
+                                 f"Could not open {path}.\n\n{exc}\n\nThe file was not changed.")
+            return False
+        self.codeplug = cp
+        self.path = None
+        self.radio_info = None
+        self.undo_stack.clear()
+        self.refresh_all()
+        msg = (f"Opened snapshot {os.path.basename(path)} — {cp.channel_count} channels. "
+               "Use Write to Radio to restore it.")
+        self.status(msg)
+        self.log_page.append(f"Opened snapshot {path}")
+        return True
+
     def _read_radio_start(self, password):
         def work(progress, trace):
             port = self._port()
@@ -1531,26 +1596,8 @@ class MainWindow(QMainWindow):
                 radio.close()
 
         def done(result):
-            (cp, backup), info = result
-            self.codeplug = cp
-            self.path = None
-            self.radio_info = info
-            self.undo_stack.clear()
-            os.makedirs(BACKUP_DIR, exist_ok=True)
-            stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-            bak_path = os.path.join(BACKUP_DIR, f"radio-read-{stamp}.dm32bak")
-            try:
-                backup.save(bak_path)
-            except Exception as exc:  # noqa: BLE001
-                self.log_page.append(f"Backup save failed: {exc}")
-                bak_path = None
-            self.refresh_all()
-            msg = f"Read {cp.channel_count} channels from {info.model} ({info.firmware})."
-            if bak_path:
-                msg += f" Backup: {bak_path}"
-            self.status(msg)
-            self.log_page.append(msg)
-            self.go_to_page(1, focus=True)
+            (cp, _backup), info = result
+            self._on_read_done(cp, info)
 
         self._run_task(
             work, done, f"Reading from {self._port()}…",
@@ -1659,45 +1706,6 @@ class MainWindow(QMainWindow):
             ),
             retry={"writing": True, "fn": self._write_execute_start},
             cancellable=False,
-        )
-
-    def backup_radio(self):
-        if self._is_busy():
-            return
-
-        def work(progress, trace):
-            port = self._port()
-            radio = Dm32Radio(port, trace=trace, progress=progress)
-            try:
-                info = radio.identify()
-                radio.enter_program_mode()
-                backup = read_full_backup(radio, progress=progress)
-                return backup, info
-            finally:
-                radio.close()
-
-        def done(result):
-            backup, info = result
-            self.radio_info = info
-            os.makedirs(BACKUP_DIR, exist_ok=True)
-            stamp = _dt.datetime.now().strftime("%Y%m%d-%H%M%S")
-            path = os.path.join(BACKUP_DIR, f"radio-full-{stamp}.dm32bak")
-            try:
-                backup.save(path)
-            except Exception as exc:  # noqa: BLE001
-                QMessageBox.critical(self, "Backup failed", str(exc))
-                return
-            self.refresh_all()
-            msg = f"Backed up {len(backup.pages)} live pages to {path}"
-            self.status(msg)
-            self.log_page.append(msg)
-            QMessageBox.information(self, "Backup complete", msg)
-
-        self._run_task(
-            work, done, f"Reading every live page from {self._port()}…",
-            operation_title="Backup radio",
-            failure_note="No backup file was written.",
-            cancellable=True,
         )
 
     # -- window lifecycle / drag and drop ----------------------------------
