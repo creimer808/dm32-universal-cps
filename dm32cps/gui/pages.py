@@ -27,7 +27,7 @@ from ..encoding import (
     SCAN_TX_MODES, SPEED_UNITS, TAIL_MODES, TBST_TONES, UTC_ZONES,
 )
 from ..model import Channel, EncryptionKey
-from . import icons
+from . import fieldhelp, icons
 from .channel_inspector import ChannelInspector
 from .dialogs import (
     ChannelDialog, EncryptionKeyDialog, FieldError, RadioIdDialog,
@@ -2033,10 +2033,7 @@ class EncryptionPage(ListPage):
 
     def _build_controls(self, controls):
         self.show_material = QCheckBox("Show key material")
-        self.show_material.setToolTip(
-            "Reveal key bytes in the table. Key material is stored unencrypted in "
-            ".data files and backups."
-        )
+        fieldhelp.attach(self.show_material, "encryption.show_material")
         self.show_material.toggled.connect(self.refresh)
         controls.addWidget(self.show_material)
         controls.addStretch(1)
@@ -2284,33 +2281,42 @@ class SettingsPage(BasePage):
         self.date_fmt = self._cb(DATE_FORMATS)
         self.time_show = QCheckBox("Show time")
         self.vol_prompt = QCheckBox("Volume change prompt")
-        f.addRow("Power-on screen", self.power_on)
-        f.addRow("Power-on text line 1", self.line1)
-        f.addRow("Power-on text line 2", self.line2)
+        fieldhelp.add_row(f, "Power-on screen", self.power_on, "settings.power_on_screen")
+        fieldhelp.add_row(f, "Power-on text line 1", self.line1, "settings.power_on_line1")
+        fieldhelp.add_row(f, "Power-on text line 2", self.line2, "settings.power_on_line2")
+        fieldhelp.attach(self.allow_reset, "settings.allow_reset")
         f.addRow("", self.allow_reset)
-        f.addRow("Auto power off", self.auto_off)
-        f.addRow("Backlight brightness (1–6)", self.brightness)
-        f.addRow("Backlight duration (raw)", self.bl_duration)
-        f.addRow("Menu exit time (raw)", self.menu_exit)
-        f.addRow("Date format", self.date_fmt)
+        fieldhelp.add_row(f, "Auto power off", self.auto_off, "settings.auto_power_off")
+        fieldhelp.add_row(f, "Backlight brightness (1–6)", self.brightness,
+                          "settings.backlight_brightness")
+        fieldhelp.add_row(f, "Backlight duration (raw)", self.bl_duration,
+                          "settings.backlight_duration")
+        fieldhelp.add_row(f, "Menu exit time (raw)", self.menu_exit,
+                          "settings.menu_exit_time")
+        fieldhelp.add_row(f, "Date format", self.date_fmt, "settings.date_format")
+        fieldhelp.attach(self.time_show, "settings.show_time")
         f.addRow("", self.time_show)
+        fieldhelp.attach(self.vol_prompt, "settings.volume_prompt")
         f.addRow("", self.vol_prompt)
         f = self._section(body, "Display colours")
         self.colors = {}
-        for key, label in [("call_color", "Call display color"),
-                           ("standby_color", "Standby text color"),
-                           ("ch_a_color", "Channel A color"),
-                           ("ch_b_color", "Channel B color"),
-                           ("zone_a_color", "Zone A color"),
-                           ("zone_b_color", "Zone B color")]:
+        for key, label, help_key in [
+                ("call_color", "Call display color", "settings.call_color"),
+                ("standby_color", "Standby text color", "settings.standby_color"),
+                ("ch_a_color", "Channel A color", "settings.ch_a_color"),
+                ("ch_b_color", "Channel B color", "settings.ch_b_color"),
+                ("zone_a_color", "Zone A color", "settings.zone_a_color"),
+                ("zone_b_color", "Zone B color", "settings.zone_b_color")]:
             cb = self._cb(COLORS)
             self.colors[key] = cb
-            f.addRow(label, cb)
+            fieldhelp.add_row(f, label, cb, help_key)
         f = self._section(body, "Backlight delays")
         self.tx_bl = self._spin(0, 30)
         self.rx_bl = self._spin(0, 30)
-        f.addRow("TX backlight delay (raw)", self.tx_bl)
-        f.addRow("RX backlight delay (raw)", self.rx_bl)
+        fieldhelp.add_row(f, "TX backlight delay (raw)", self.tx_bl,
+                          "settings.tx_backlight_delay")
+        fieldhelp.add_row(f, "RX backlight delay (raw)", self.rx_bl,
+                          "settings.rx_backlight_delay")
         body.addStretch(1)
         self.tabs.addTab(scroll, "Display && Power")
 
@@ -2319,31 +2325,48 @@ class SettingsPage(BasePage):
         f = self._section(body, "Alert tones & audio")
         self.tones = {}
         tone_boxes = []
+        tone_help = {
+            7: "settings.tone_radio_silent",
+            6: "settings.tone_key",
+            5: "settings.tone_sms",
+            4: "settings.tone_group_call",
+            3: "settings.tone_private_call",
+            2: "settings.tone_call_end",
+            1: "settings.tone_talk_permit",
+            0: "settings.tone_startup",
+        }
         for bit, label in [(7, "Radio silent"), (6, "Key tone"), (5, "SMS alert"),
                            (4, "Group call"), (3, "Private call"), (2, "Call end"),
                            (1, "Talk permit"), (0, "Startup sound")]:
             cb = QCheckBox(label)
             self.tones[bit] = cb
+            fieldhelp.attach(cb, tone_help[bit])
             tone_boxes.append((label, cb))
         f.addRow("Tones", _checkbox_grid(tone_boxes, 2))
         self.voice_prompt = QCheckBox("Voice prompt")
         self.battery_low = QCheckBox("Battery low tone")
         self.tx_end_tone = self._cb(["Off", "Tone", "BDC"])
+        fieldhelp.attach(self.voice_prompt, "settings.voice_prompt")
         f.addRow("", self.voice_prompt)
+        fieldhelp.attach(self.battery_low, "settings.battery_low_tone")
         f.addRow("", self.battery_low)
-        f.addRow("Analog TX end tone", self.tx_end_tone)
+        fieldhelp.add_row(f, "Analog TX end tone", self.tx_end_tone,
+                          "settings.analog_tx_end_tone")
         self.power_save = self._cb(POWER_SAVE)
         self.weather_alarm = QCheckBox("Weather alarm")
         self.language = self._cb(["English", "Chinese"])
         self.disable_leds = QCheckBox("Disable LEDs")
-        f.addRow("Power save", self.power_save)
+        fieldhelp.add_row(f, "Power save", self.power_save, "settings.power_save")
+        fieldhelp.attach(self.weather_alarm, "settings.weather_alarm")
         f.addRow("", self.weather_alarm)
-        f.addRow("Language", self.language)
+        fieldhelp.add_row(f, "Language", self.language, "settings.language")
+        fieldhelp.attach(self.disable_leds, "settings.disable_leds")
         f.addRow("", self.disable_leds)
         self.tbst = self._cb(TBST_TONES)
         self.tail_mode = self._cb(TAIL_MODES)
-        f.addRow("TBST tone", self.tbst)
-        f.addRow("Tail noise reduction", self.tail_mode)
+        fieldhelp.add_row(f, "TBST tone", self.tbst, "settings.tbst_tone")
+        fieldhelp.add_row(f, "Tail noise reduction", self.tail_mode,
+                          "settings.tail_noise_reduction")
         f = self._section(body, "Transmit & VOX")
         self.tot = self._cb(["Off"] + [f"{s} s" for s in range(15, 500, 5)])
         self.tot_prealert = self._spin(0, 10)
@@ -2351,12 +2374,13 @@ class SettingsPage(BasePage):
         self.vox_delay = self._spin(0, 15)
         self.analog_mic = self._spin(0, 7)
         self.digital_mic = self._spin(0, 7)
-        f.addRow("TX timeout timer (TOT)", self.tot)
-        f.addRow("TOT pre-alert (0=off, s)", self.tot_prealert)
-        f.addRow("VOX level", self.vox_level)
-        f.addRow("VOX delay (raw)", self.vox_delay)
-        f.addRow("Analog mic level", self.analog_mic)
-        f.addRow("Digital mic level", self.digital_mic)
+        fieldhelp.add_row(f, "TX timeout timer (TOT)", self.tot, "settings.tot")
+        fieldhelp.add_row(f, "TOT pre-alert (0=off, s)", self.tot_prealert,
+                          "settings.tot_prealert")
+        fieldhelp.add_row(f, "VOX level", self.vox_level, "settings.vox_level")
+        fieldhelp.add_row(f, "VOX delay (raw)", self.vox_delay, "settings.vox_delay")
+        fieldhelp.add_row(f, "Analog mic level", self.analog_mic, "settings.analog_mic")
+        fieldhelp.add_row(f, "Digital mic level", self.digital_mic, "settings.digital_mic")
         body.addStretch(1)
         self.tabs.addTab(scroll, "Audio && Tones")
 
@@ -2365,6 +2389,8 @@ class SettingsPage(BasePage):
         f = self._section(body, "Call handling")
         self.match_group = QCheckBox("Group call match")
         self.match_private = QCheckBox("Private call match")
+        fieldhelp.attach(self.match_group, "settings.group_call_match")
+        fieldhelp.attach(self.match_private, "settings.private_call_match")
         self.call_hold = self._spin(1, 60)
         self.active_wait = self._spin(300, 4800)
         self.active_retries = self._spin(1, 8)
@@ -2372,16 +2398,25 @@ class SettingsPage(BasePage):
         f.addRow("Call match", _checkbox_grid(
             [("Group call match", self.match_group),
              ("Private call match", self.match_private)], 2))
-        f.addRow("Call hold time (s)", self.call_hold)
-        f.addRow("Active wait time (ms, step 30)", self.active_wait)
-        f.addRow("Active retries", self.active_retries)
-        f.addRow("Pre-carrier time (ms, step 120)", self.pre_carrier)
+        fieldhelp.add_row(f, "Call hold time (s)", self.call_hold,
+                          "settings.call_hold_time")
+        fieldhelp.add_row(f, "Active wait time (ms, step 30)", self.active_wait,
+                          "settings.active_wait")
+        fieldhelp.add_row(f, "Active retries", self.active_retries,
+                          "settings.active_retries")
+        fieldhelp.add_row(f, "Pre-carrier time (ms, step 120)", self.pre_carrier,
+                          "settings.pre_carrier")
         f = self._section(body, "Decode & remote control")
         self.rm_decode = QCheckBox("Remote monitor decode")
         self.dis_decode = QCheckBox("Radio disable decode")
         self.chk_decode = QCheckBox("Radio check decode")
         self.en_decode = QCheckBox("Radio enable decode")
         self.ca_decode = QCheckBox("Call alert decode")
+        fieldhelp.attach(self.rm_decode, "settings.decode_remote_monitor")
+        fieldhelp.attach(self.dis_decode, "settings.decode_radio_disable")
+        fieldhelp.attach(self.chk_decode, "settings.decode_radio_check")
+        fieldhelp.attach(self.en_decode, "settings.decode_radio_enable")
+        fieldhelp.attach(self.ca_decode, "settings.decode_call_alert")
         f.addRow("Decode", _checkbox_grid([
             ("Remote monitor decode", self.rm_decode),
             ("Radio disable decode", self.dis_decode),
@@ -2392,9 +2427,11 @@ class SettingsPage(BasePage):
         self.sms_format = self._cb(["H-SMS", "M-SMS", "D-SMS"])
         self.missed_alert = QCheckBox("Missed call alert")
         self.rm_time = self._spin(0, 120)
-        f.addRow("SMS format", self.sms_format)
+        fieldhelp.add_row(f, "SMS format", self.sms_format, "settings.sms_format")
+        fieldhelp.attach(self.missed_alert, "settings.missed_call_alert")
         f.addRow("", self.missed_alert)
-        f.addRow("Remote monitor time (s, step 10)", self.rm_time)
+        fieldhelp.add_row(f, "Remote monitor time (s, step 10)", self.rm_time,
+                          "settings.remote_monitor_time")
         body.addStretch(1)
         self.tabs.addTab(scroll, "Calls && Signaling")
 
@@ -2408,25 +2445,33 @@ class SettingsPage(BasePage):
         self.gps_display = self._cb(["Degrees", "Degrees/Minutes/Seconds"])
         self.utc_zone = self._cb(UTC_ZONES)
         self.gps_period = self._spin(5, 255)
+        fieldhelp.attach(self.gps_on, "settings.gps_enabled")
         f.addRow("", self.gps_on)
-        f.addRow("Distance unit", self.distance_unit)
-        f.addRow("GPS mode", self.gps_mode)
-        f.addRow("Speed unit", self.speed_unit)
-        f.addRow("GPS display format", self.gps_display)
-        f.addRow("UTC time zone", self.utc_zone)
-        f.addRow("GPS measure period (s)", self.gps_period)
+        fieldhelp.add_row(f, "Distance unit", self.distance_unit,
+                          "settings.distance_unit")
+        fieldhelp.add_row(f, "GPS mode", self.gps_mode, "settings.gps_mode")
+        fieldhelp.add_row(f, "Speed unit", self.speed_unit, "settings.speed_unit")
+        fieldhelp.add_row(f, "GPS display format", self.gps_display,
+                          "settings.gps_display_format")
+        fieldhelp.add_row(f, "UTC time zone", self.utc_zone, "settings.utc_time_zone")
+        fieldhelp.add_row(f, "GPS measure period (s)", self.gps_period,
+                          "settings.gps_period")
         f = self._section(body, "Voice recording")
         self.record_enabled = QCheckBox("Voice recording enabled")
         self.record_type = self._cb(["Receive", "Transmit", "Receive + Transmit"])
+        fieldhelp.attach(self.record_enabled, "settings.recording_enabled")
         f.addRow("", self.record_enabled)
-        f.addRow("Recording type", self.record_type)
+        fieldhelp.add_row(f, "Recording type", self.record_type,
+                          "settings.recording_type")
         f = self._section(body, "Dual watch")
         self.dual_watch = self._cb(["Single", "Double Wait", "Single Wait"])
         self.only_channel = QCheckBox("Only channel mode")
         self.dual_hang = self._spin(0, 6500)
-        f.addRow("Dual watch", self.dual_watch)
+        fieldhelp.add_row(f, "Dual watch", self.dual_watch, "settings.dual_watch")
+        fieldhelp.attach(self.only_channel, "settings.only_channel_mode")
         f.addRow("", self.only_channel)
-        f.addRow("Dual watch hang time (ms, step 500)", self.dual_hang)
+        fieldhelp.add_row(f, "Dual watch hang time (ms, step 500)", self.dual_hang,
+                          "settings.dual_watch_hang")
         body.addStretch(1)
         self.tabs.addTab(scroll, "GPS && Recording")
 
@@ -2690,9 +2735,11 @@ class KeysPage(BasePage):
             short_cb = QComboBox()
             short_cb.addItems(KEY_FUNCTIONS)
             maybe_set_accessible = short_cb.setAccessibleName(f"{name} short press")
+            fieldhelp.attach(short_cb, "keys.short_press")
             long_cb = QComboBox()
             long_cb.addItems(KEY_FUNCTIONS)
             long_cb.setAccessibleName(f"{name} long press")
+            fieldhelp.attach(long_cb, "keys.long_press")
             grid.addWidget(lab, i + 1, 0)
             grid.addWidget(short_cb, i + 1, 1)
             grid.addWidget(long_cb, i + 1, 2)
@@ -2712,6 +2759,9 @@ class KeysPage(BasePage):
         self.lock_auto = QCheckBox("Automatic keypad lock")
         self.lock_knob = QCheckBox("Knob lock")
         self.lock_side = QCheckBox("Side key lock")
+        fieldhelp.attach(self.lock_auto, "keys.lock_auto")
+        fieldhelp.attach(self.lock_knob, "keys.lock_knob")
+        fieldhelp.attach(self.lock_side, "keys.lock_side")
         self.lock_delay = QSpinBox()
         self.lock_delay.setRange(5, 60)
         self.long_press = QSpinBox()
@@ -2726,8 +2776,10 @@ class KeysPage(BasePage):
             ("Knob lock", self.lock_knob),
             ("Side key lock", self.lock_side),
         ], 3))
-        lock_form.addRow("Auto lock delay (s)", self.lock_delay)
-        lock_form.addRow("Long press time (1–5)", self.long_press)
+        fieldhelp.add_row(lock_form, "Auto lock delay (s)", self.lock_delay,
+                          "keys.lock_delay")
+        fieldhelp.add_row(lock_form, "Long press time (1–5)", self.long_press,
+                          "keys.long_press_time")
         ll.addLayout(lock_form)
         content.addWidget(lock_panel)
         content.addStretch(1)
