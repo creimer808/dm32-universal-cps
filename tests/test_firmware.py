@@ -368,7 +368,7 @@ class BootloaderFlashTests(unittest.TestCase):
         self.assertEqual(fake.kinds[260:], [SOH, SOH])
         self.assertEqual(fake.protocol_errors, [])
 
-        self.assertEqual(phases, [("erase", True)])
+        self.assertEqual(phases, [("erase", True), ("write", True), ("finish", True)])
         self.assertEqual(len(progress), 262)
         self.assertEqual(progress[0], ("Writing firmware", 1, 262))
         self.assertEqual(progress[-1], ("Writing firmware", 262, 262))

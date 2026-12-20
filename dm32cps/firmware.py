@@ -216,7 +216,7 @@ def validate_firmware_bytes(
 
     if data.startswith(b"\x7fELF"):
         raise FirmwareError("This is an ELF file, not a DM-32UV firmware image.")
-    if len(data) == 659_456:
+    if len(data) == 659_456 and not data.startswith(FW_MODEL_ID):
         raise FirmwareError(
             "This looks like a CPS .data codeplug file (659,456 bytes), not a firmware .bin image."
         )
@@ -859,6 +859,7 @@ class BootloaderSession:
 
             # Step 8: data blocks. Cancellation is ignored from here on.
             step = "data-blocks"
+            self._set_phase("write", True)
             total = len(plan.data_blocks)
             blocks_sent = 0
             for block in plan.data_blocks:
@@ -895,6 +896,7 @@ class BootloaderSession:
 
             # Step 9: EOT; reply (or silence) is ignored.
             step = "eot"
+            self._set_phase("finish", True)
             received = b""
             self._send_frame(bytes([EOT]))
             deadline = time.monotonic() + self.ymodem_timeout

@@ -307,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
             print(comparison.summary())
             token = ""
             if args.include_calibration:
-                if comparison.calibration_differs and not args.yes:
+                if comparison.calibration_differs and not args.yes and not args.dry_run:
                     try:
                         typed = input(
                             "Calibration pages differ. Type RESTORE CALIBRATION "

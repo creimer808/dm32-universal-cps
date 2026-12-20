@@ -143,6 +143,7 @@ class BackupComparison:
     radio_pages: dict[int, bytes] = field(default_factory=dict)
     radio_addresses: dict[int, int] = field(default_factory=dict)
     free_addresses: list[int] = field(default_factory=list)
+    duplicate_tags: dict[int, list[int]] = field(default_factory=dict)
 
     @property
     def calibration_pages(self) -> list[PageDiff]:
@@ -204,9 +205,12 @@ def compare_backup_with_radio(
 
     radio_addresses: dict[int, int] = {}
     live_tags: dict[int, int] = {}
+    duplicate_tags: dict[int, list[int]] = {}
     for tag, addrs in where.items():
         if tag in (p.TAG_STALE, p.TAG_FREE) or not addrs:
             continue
+        if len(addrs) > 1:
+            duplicate_tags[tag] = list(addrs)
         radio_addresses[tag] = addrs[0]
         live_tags[tag] = addrs[0]
 
@@ -252,6 +256,7 @@ def compare_backup_with_radio(
         radio_pages=radio_pages,
         radio_addresses=radio_addresses,
         free_addresses=list(free),
+        duplicate_tags=duplicate_tags,
     )
 
 
@@ -395,6 +400,11 @@ def plan_backup_restore(
         diff, data = candidates[tag]
         if progress:
             progress("Planning restore", i + 1, total)
+        if tag in comparison.duplicate_tags:
+            raise p.ProtocolError(
+                f"Radio has {len(comparison.duplicate_tags[tag])} pages with tag {tag:02x}; "
+                "refusing to write"
+            )
         if tag in comparison.radio_addresses:
             address = comparison.radio_addresses[tag]
             kind = "update"
