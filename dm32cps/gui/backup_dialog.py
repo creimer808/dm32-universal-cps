@@ -124,7 +124,10 @@ class _RestoreWorker(QThread):
             if hasattr(radio, "open"):
                 radio.open()
             if getattr(radio, "info", None) is None and hasattr(radio, "identify"):
-                radio.identify()
+                try:
+                    radio.identify(writing=True)
+                except TypeError:
+                    radio.identify()
             if not getattr(radio, "in_program_mode", False) and hasattr(
                 radio, "enter_program_mode"
             ):
@@ -132,10 +135,12 @@ class _RestoreWorker(QThread):
             token = (
                 self.calibration_token if self.include_calibration else ""
             )
+            # Always re-scan pages inside the active write session because the
+            # radio's FTL can relocate logical pages between sessions.
             plan = plan_backup_restore(
                 radio,
                 self.backup,
-                comparison=self.comparison,
+                comparison=None,
                 include_other_pages=self.include_other,
                 include_calibration=self.include_calibration,
                 confirm_calibration_token=token,
@@ -318,12 +323,15 @@ class BackupRestoreDialog(QDialog):
         actions = QHBoxLayout()
         actions.setSpacing(8)
         actions.addStretch(1)
+        self.close_btn = make_button("Close", None, None, "Close this dialog")
+        self.close_btn.clicked.connect(self.reject)
         self.restore_btn = make_button(
             "Restore to Radio", "restore", "Danger",
             "Confirm, write, and verify the planned pages on the radio",
         )
         self.restore_btn.setEnabled(False)
         self.restore_btn.clicked.connect(self._on_restore_clicked)
+        actions.addWidget(self.close_btn)
         actions.addWidget(self.restore_btn)
         lay.addLayout(actions)
 
@@ -617,6 +625,7 @@ class BackupRestoreDialog(QDialog):
         elif self.comparison is None or self.backup is None:
             self.plan_label.setText("")
         self.plan = plan
+        self.close_btn.setEnabled(not busy)
         self.restore_btn.setEnabled(
             plan is not None and bool(plan.items) and not busy
         )

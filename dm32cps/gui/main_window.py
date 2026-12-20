@@ -1705,7 +1705,7 @@ class MainWindow(QMainWindow):
             path += ".dm32bak"
         return path
 
-    def full_page_backup(self):
+    def full_page_backup(self, *, on_saved=None):
         if self._is_busy():
             return None
         path = self._prompt_full_backup_path()
@@ -1745,6 +1745,11 @@ class MainWindow(QMainWindow):
             )
             self.status(msg)
             self.log_page.append(msg)
+            if on_saved is not None:
+                try:
+                    on_saved(path)
+                except Exception:  # noqa: BLE001
+                    pass
 
         self._run_task(
             work, done, f"Reading full-page backup from {self._port()}…",
@@ -1762,12 +1767,22 @@ class MainWindow(QMainWindow):
             port=self._port(),
             snapshot_dir=self.snapshot_dir(),
             initial_path=self.last_full_backup_path,
+            trace_callback=self._on_trace,
         )
         dlg.exec()
 
     def firmware_upgrade_dialog(self):
         if self._is_busy():
             return
+        dlg_holder: list[FirmwareUpgradeDialog] = []
+
+        def take_backup():
+            target = dlg_holder[0] if dlg_holder else None
+            self.full_page_backup(
+                on_saved=target.set_backup_path if target is not None else None
+            )
+            return None
+
         dlg = FirmwareUpgradeDialog(
             self,
             port=self._port(),
@@ -1776,9 +1791,10 @@ class MainWindow(QMainWindow):
             codeplug=self.codeplug,
             last_full_backup_path=self.last_full_backup_path,
             snapshot_dir=self.snapshot_dir(),
-            on_take_backup=self.full_page_backup,
+            on_take_backup=take_backup,
             trace_callback=self._on_trace,
         )
+        dlg_holder.append(dlg)
         dlg.exec()
 
     def open_snapshot_path(self, path: str) -> bool:

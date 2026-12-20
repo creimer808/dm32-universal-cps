@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             result = session.flash(image)
         except FirmwareFlashError as exc:
-            print(f"error: {exc}", file=sys.stderr)
+            print(f"error: {exc.message}", file=sys.stderr)
             if exc.recovery_hint:
                 print(f"Recovery: {exc.recovery_hint}", file=sys.stderr)
             return 1
