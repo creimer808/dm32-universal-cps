@@ -8,7 +8,10 @@ import os
 import sys
 
 from . import APP_NAME, __version__
-from .backup import RadioBackup, read_full_backup
+from .backup import (
+    CALIBRATION_CONFIRM_TOKEN, RadioBackup, compare_backup_with_radio,
+    execute_backup_restore, plan_backup_restore, read_full_backup,
+)
 from .csvio import export_channels_csv, export_talkgroups_csv
 from .image import (
     execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
@@ -98,6 +101,26 @@ def main(argv: list[str] | None = None) -> int:
     p_backup.add_argument("--port", default="/dev/ttyUSB0")
     p_backup.add_argument("--password")
     p_backup.add_argument("-o", "--output", help="backup path (.dm32bak)")
+
+    p_compare = sub.add_parser(
+        "compare-backup",
+        help="compare a .dm32bak backup with the connected radio (read-only)",
+    )
+    p_compare.add_argument("file")
+    p_compare.add_argument("--port", default="/dev/ttyUSB0")
+    p_compare.add_argument("--password")
+
+    p_restore = sub.add_parser("restore", help="restore a .dm32bak backup to the radio")
+    p_restore.add_argument("file")
+    p_restore.add_argument("--port", default="/dev/ttyUSB0")
+    p_restore.add_argument("--password")
+    p_restore.add_argument("--dry-run", action="store_true", help="only show which pages would be written")
+    p_restore.add_argument("--yes", action="store_true", help="confirm writing without prompting")
+    p_restore.add_argument("--codeplug-only", action="store_true", help="skip non-codeplug 'other' live pages")
+    p_restore.add_argument("--include-calibration", action="store_true",
+                           help="also restore differing calibration pages (dangerous)")
+    p_restore.add_argument("--i-understand-calibration-risk", action="store_true",
+                           help="acknowledge the risk of writing calibration pages")
 
     p_show = sub.add_parser("show", help="summarise a .data file")
     p_show.add_argument("file")
@@ -236,6 +259,103 @@ def main(argv: list[str] | None = None) -> int:
         finally:
             radio.close()
         print(f"Wrote and verified {len(plan.items)} page(s) to the radio.")
+        return 0
+
+    if args.cmd == "compare-backup":
+        try:
+            backup = RadioBackup.load(args.file)
+        except Exception as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        radio = Dm32Radio(args.port, progress=_progress_printer())
+        try:
+            radio.open()
+            radio.identify(password=args.password)
+            comparison = compare_backup_with_radio(
+                radio, backup, progress=_progress_printer()
+            )
+        except Exception as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            radio.close()
+        print(comparison.summary())
+        return 0
+
+    if args.cmd == "restore":
+        if args.include_calibration and not args.i_understand_calibration_risk:
+            print(
+                "error: --include-calibration requires --i-understand-calibration-risk; "
+                "writing calibration pages (0x02/0x69) is dangerous and can leave the "
+                "radio unusable.",
+                file=sys.stderr,
+            )
+            return 1
+        try:
+            backup = RadioBackup.load(args.file)
+        except Exception as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        radio = Dm32Radio(args.port, progress=_progress_printer())
+        try:
+            radio.open()
+            info = radio.identify(writing=True, password=args.password)
+            radio.enter_program_mode()
+            comparison = compare_backup_with_radio(
+                radio, backup, progress=_progress_printer()
+            )
+            print(comparison.summary())
+            token = ""
+            if args.include_calibration:
+                if comparison.calibration_differs and not args.yes:
+                    try:
+                        typed = input(
+                            "Calibration pages differ. Type RESTORE CALIBRATION "
+                            "to include them in the restore: "
+                        ).strip()
+                    except EOFError:
+                        typed = ""
+                    if typed != CALIBRATION_CONFIRM_TOKEN:
+                        print(
+                            "Calibration confirmation did not match; cancelled.",
+                            file=sys.stderr,
+                        )
+                        return 1
+                token = CALIBRATION_CONFIRM_TOKEN
+            plan = plan_backup_restore(
+                radio, backup, comparison=comparison,
+                include_other_pages=not args.codeplug_only,
+                include_calibration=args.include_calibration,
+                confirm_calibration_token=token,
+                progress=_progress_printer(),
+            )
+            print(f"Restore plan for {info.firmware or info.model}: {plan.summary()}")
+            for item in plan.items:
+                print(
+                    f"  tag {item.tag:02x}  addr {item.address:06x}  "
+                    f"{item.kind}  ({item.diff_bytes} bytes differ)"
+                )
+            if args.dry_run:
+                print("Dry run: nothing written.")
+                return 0
+            if not plan.items:
+                print("No pages to restore; nothing written.")
+                return 0
+            if not args.yes:
+                reply = input("Restore these pages to the radio? [y/N] ").strip().lower()
+                if reply not in ("y", "yes"):
+                    print("Cancelled; nothing written.")
+                    return 0
+            written = execute_backup_restore(
+                radio, plan, confirm_calibration_token=token,
+                progress=_progress_printer(),
+            )
+        except Exception as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        finally:
+            radio.close()
+        print(f"Restored and verified {written} page(s) to the radio.")
         return 0
 
     parser.print_help()

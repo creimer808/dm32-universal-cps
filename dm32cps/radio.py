@@ -431,7 +431,7 @@ class Dm32Radio:
     def read_page(self, addr: int) -> bytes:
         return self.read_block(addr, p.PAGE, timeout=BLOCK_TIMEOUT)
 
-    def write_page(self, addr: int, data: bytes) -> None:
+    def write_page(self, addr: int, data: bytes, *, allow_calibration: bool = False) -> None:
         """Write one aligned 4 KiB page and verify it by reading back."""
         if not self.in_program_mode:
             raise p.ProtocolError("not in programming mode")
@@ -440,7 +440,7 @@ class Dm32Radio:
         start, end = self.info.codeplug_range
         if len(data) != p.PAGE or addr % p.PAGE or addr < start or addr + p.PAGE - 1 > end:
             raise p.ProtocolError(f"Refusing unsafe write at {addr:06x}")
-        if data[-1] in p.CALIBRATION_TAGS:
+        if not allow_calibration and data[-1] in p.CALIBRATION_TAGS:
             raise p.ProtocolError(f"Refusing to write calibration-like page tag {data[-1]:02x}")
         frame = p.write_frame(addr, data)
         self._send(frame)
