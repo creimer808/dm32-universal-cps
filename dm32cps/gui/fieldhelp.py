@@ -24,16 +24,17 @@ FIELD_HELP: dict[str, tuple[str, str]] = {
     ),
     "channel.tx_freq": (
         "TX frequency",
-        "Transmit frequency in MHz, such as 147.97500. Leave it blank when the "
-        "channel stores no separate transmit frequency; for simplex channels "
-        "enter the same value as RX.",
+        "Transmit frequency in MHz, such as 147.97500. For simplex enter the "
+        "same value as RX; for a repeater enter the repeater's input "
+        "frequency (RX plus or minus the offset).",
     ),
     "channel.mode": (
         "Channel type",
         "Channel type: Analog, Digital, Fixed Analog or Fixed Digital. Digital "
         "channels use DMR with color code, time slot and contacts; Analog "
-        "channels use FM with optional CTCSS/DCS tones. Use the Fixed variants "
-        "only when the vendor CPS channel type requires them.",
+        "channels use FM with optional CTCSS/DCS tones. Fixed Analog and Fixed "
+        "Digital are vendor channel types whose exact behavior is undocumented; "
+        "most channels use Analog or Digital.",
     ),
     "channel.power": (
         "Power",
