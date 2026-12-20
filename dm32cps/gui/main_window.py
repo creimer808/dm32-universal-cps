@@ -8,7 +8,7 @@ import traceback
 
 from PySide6.QtCore import QSettings, QSize, QStandardPaths, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (
-    QAction, QActionGroup, QDragEnterEvent, QDropEvent, QGuiApplication,
+    QAction, QActionGroup, QColor, QDragEnterEvent, QDropEvent, QGuiApplication,
     QKeySequence,
 )
 from PySide6.QtWidgets import (
@@ -36,7 +36,7 @@ from .pages import (
     ZonesPage,
 )
 from .preferences import PreferencesDialog
-from .theme import ui_scale
+from .theme import ThemeManager, base_point_size, ui_scale
 from .widgets import icon_button, make_button, mono_font, repolish
 
 
@@ -177,7 +177,7 @@ class MainWindow(QMainWindow):
                 preferred = self._saved_port
         self._refresh_ports(preferred=preferred, announce=False)
         self._connect_signals()
-        self.nav.setCurrentRow(0)
+        self.nav.setCurrentRow(self._nav_row_for_page(0))
         self.refresh_all()
         self._apply_loaded_session()
         if initial_path:
@@ -313,6 +313,8 @@ class MainWindow(QMainWindow):
         m_radio.addAction(self.act_read)
         m_radio.addAction(self.act_write)
         m_radio.addSeparator()
+        m_radio.addAction(self.act_validate)
+        m_radio.addSeparator()
         m_radio.addAction(self.act_rescan_ports)
         self.port_menu = m_radio.addMenu("Serial Port")
         self.port_menu.aboutToShow.connect(self._populate_port_menu)
@@ -344,11 +346,14 @@ class MainWindow(QMainWindow):
         tb.addAction(self.act_save)
         tb.addSeparator()
         tb.addAction(self.act_undo)
-        tb.addSeparator()
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        tb.addWidget(spacer)
         tb.addAction(self.act_read)
         tb.addAction(self.act_write)
-        tb.addSeparator()
-        tb.addAction(self.act_validate)
+        write_btn = tb.widgetForAction(self.act_write)
+        if write_btn is not None:
+            write_btn.setObjectName("PrimaryToolButton")
         self.toolbar = tb
 
     # -- body / sidebar ----------------------------------------------------
@@ -372,10 +377,10 @@ class MainWindow(QMainWindow):
         bl.setContentsMargins(2, 0, 0, 0)
         bl.setSpacing(8)
         self.brand_logo = QLabel()
-        icons.bind_pixmap(self.brand_logo, "channels", "accent", 24)
-        self.brand_logo.setFixedSize(24, 24)
+        icons.bind_pixmap(self.brand_logo, "channels", "text_secondary", 20)
+        self.brand_logo.setFixedSize(20, 20)
         self.brand_text = QWidget()
-        btl = QVBoxLayout(self.brand_text)
+        btl = QHBoxLayout(self.brand_text)
         btl.setContentsMargins(0, 0, 0, 0)
         btl.setSpacing(0)
         title = QLabel("DM32-CPS")
@@ -385,22 +390,32 @@ class MainWindow(QMainWindow):
                                       "Toggle navigation pane", size=28)
         bl.addWidget(self.brand_logo)
         bl.addWidget(self.brand_text, 1)
-        bl.addStretch(0)
         bl.addWidget(self.nav_toggle)
         self._brand_row = brand_row
         self._brand_layout = bl
         sl.addWidget(brand_row)
-        self.brand_subtitle = QLabel("DM-32UV programmer")
-        self.brand_subtitle.setObjectName("AppSubtitle")
-        sl.addWidget(self.brand_subtitle)
 
         self.radio_section = QWidget()
         rl = QVBoxLayout(self.radio_section)
         rl.setContentsMargins(0, 0, 0, 0)
         rl.setSpacing(6)
-        radio_title = QLabel("RADIO PORT")
+        radio_title = QLabel("Radio")
         radio_title.setObjectName("SectionTitle")
         rl.addWidget(radio_title)
+        status_row = QHBoxLayout()
+        status_row.setSpacing(6)
+        self.radio_status_dot = QLabel()
+        self.radio_status_dot.setObjectName("RadioStatusDot")
+        self.radio_status_dot.setProperty("state", "offline")
+        self.radio_status_dot.setFixedSize(8, 8)
+        self.radio_status_dot.setAccessibleName("Radio status")
+        repolish(self.radio_status_dot)
+        self.radio_label = QLabel("Not connected")
+        self.radio_label.setObjectName("HintSmall")
+        self.radio_label.setWordWrap(True)
+        status_row.addWidget(self.radio_status_dot, 0, Qt.AlignmentFlag.AlignTop)
+        status_row.addWidget(self.radio_label, 1)
+        rl.addLayout(status_row)
         port_row = QHBoxLayout()
         port_row.setSpacing(4)
         self.port_cb = QComboBox()
@@ -414,15 +429,7 @@ class MainWindow(QMainWindow):
         port_row.addWidget(self.port_cb, 1)
         port_row.addWidget(self.port_refresh)
         rl.addLayout(port_row)
-        self.radio_label = QLabel("Not connected")
-        self.radio_label.setObjectName("HintSmall")
-        self.radio_label.setWordWrap(True)
-        rl.addWidget(self.radio_label)
         sl.addWidget(self.radio_section)
-
-        self.nav_section_label = QLabel("CODEPLUG")
-        self.nav_section_label.setObjectName("SectionTitle")
-        sl.addWidget(self.nav_section_label)
 
         self.nav = QListWidget()
         self.nav.setObjectName("NavList")
@@ -430,14 +437,25 @@ class MainWindow(QMainWindow):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.nav.setFrameShape(QFrame.Shape.NoFrame)
         self.nav.setAccessibleName("Codeplug sections")
-        self._nav_titles = []
-        for (title, icon_name, _cls, shortcut) in PAGE_SPECS:
+        self._nav_titles: list[tuple[str, str | None]] = []
+        self._nav_page_items: list[QListWidgetItem] = []
+        self._nav_headers: list[tuple[str, QListWidgetItem]] = []
+        self._nav_rows: list[int] = []
+        self._nav_page_for_row: dict[int, int] = {}
+        header_before = {0: "Codeplug", 8: "Radio", 10: "Tools"}
+        for page_index, (title, icon_name, _cls, shortcut) in enumerate(PAGE_SPECS):
+            if page_index in header_before:
+                self._add_nav_header(header_before[page_index])
             item = QListWidgetItem(title)
             icons.bind_icon(item, icon_name)
             tip = f"{title} ({shortcut})" if shortcut else title
             item.setToolTip(tip)
             self.nav.addItem(item)
+            row = self.nav.count() - 1
+            self._nav_page_items.append(item)
             self._nav_titles.append((title, shortcut))
+            self._nav_rows.append(row)
+            self._nav_page_for_row[row] = page_index
         sl.addWidget(self.nav, 1)
 
         self.sidebar_footer = QWidget()
@@ -482,6 +500,30 @@ class MainWindow(QMainWindow):
         self.channels_page.details_toggled.connect(self._on_details_toggled)
         self.channels_page._last_inspector_width = self._preferred_details_width()
         self.channels_page.splitter.setSizes([720, self._preferred_details_width()])
+
+    def _add_nav_header(self, text: str) -> None:
+        item = QListWidgetItem(text)
+        item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsSelectable
+                      & ~Qt.ItemFlag.ItemIsEnabled
+                      & ~Qt.ItemFlag.ItemIsEditable)
+        item.setData(Qt.ItemDataRole.UserRole, "nav-header")
+        item.setSizeHint(QSize(0, int(round(24 * self._ui_scale()))))
+        item.setTextAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.nav.addItem(item)
+        self._nav_headers.append((text, item))
+        self._style_nav_header(item)
+
+    def _style_nav_header(self, item: QListWidgetItem) -> None:
+        colors = ThemeManager.instance().colors()
+        font = item.font()
+        font.setBold(True)
+        font.setPointSizeF(max(7.5, base_point_size() - 1.0))
+        item.setFont(font)
+        item.setForeground(QColor(colors["muted"]))
+
+    def _refresh_nav_headers(self) -> None:
+        for _text, item in self._nav_headers:
+            self._style_nav_header(item)
 
     def _add_page(self, cls):
         page = cls(self)
@@ -528,6 +570,7 @@ class MainWindow(QMainWindow):
         self.port_refresh.clicked.connect(self._rescan_ports)
         self.port_cb.currentTextChanged.connect(self._on_port_changed)
         self.cancel_btn.clicked.connect(self._cancel_task)
+        ThemeManager.instance().changed.connect(self._refresh_nav_headers)
 
     # -- session persistence ----------------------------------------------
 
@@ -720,18 +763,17 @@ class MainWindow(QMainWindow):
             self.sidebar.setFixedWidth(52 if collapsed else self._expanded_sidebar_width())
             self.brand_logo.setVisible(not collapsed)
             self.brand_text.setVisible(not collapsed)
-            if hasattr(self, "brand_subtitle"):
-                self.brand_subtitle.setVisible(not collapsed)
             self.radio_section.setVisible(not collapsed)
-            self.nav_section_label.setVisible(not collapsed)
             self.sidebar_footer.setVisible(not collapsed)
             self.nav_toggle.setToolTip(
                 "Expand navigation (F9)" if collapsed else "Collapse navigation (F9)")
             self.nav.setIconSize(QSize(20 if collapsed else 18, 20 if collapsed else 18))
             self.nav.setProperty("collapsed", collapsed)
             repolish(self.nav)
+            for _text, item in self._nav_headers:
+                item.setHidden(collapsed)
             for i, (title, shortcut) in enumerate(self._nav_titles):
-                item = self.nav.item(i)
+                item = self._nav_page_items[i]
                 item.setText("" if collapsed else title)
                 tip = f"{title} ({shortcut})" if shortcut else title
                 item.setToolTip(tip)
@@ -820,17 +862,23 @@ class MainWindow(QMainWindow):
         self._sync_details_visibility()
         self._apply_responsive_toolbar()
 
+    def _nav_row_for_page(self, index: int) -> int | None:
+        if 0 <= index < len(self._nav_rows):
+            return self._nav_rows[index]
+        return None
+
     def _on_nav_row_changed(self, row: int) -> None:
-        if row < 0 or row >= len(self.pages):
+        index = self._nav_page_for_row.get(row)
+        if index is None or not 0 <= index < len(self.pages):
             return
-        self.stack.setCurrentIndex(row)
+        self.stack.setCurrentIndex(index)
         self._syncing_actions = True
         try:
             for i, act in enumerate(self.page_actions):
-                act.setChecked(i == row)
+                act.setChecked(i == index)
         finally:
             self._syncing_actions = False
-        page = self.pages[row]
+        page = self.pages[index]
         if hasattr(page, "on_activated"):
             page.on_activated()
         self._update_context_actions()
@@ -838,10 +886,13 @@ class MainWindow(QMainWindow):
     def go_to_page(self, index: int, *, focus: bool = False) -> None:
         if not 0 <= index < len(self.pages):
             return
-        if self.nav.currentRow() != index:
-            self.nav.setCurrentRow(index)
+        row = self._nav_row_for_page(index)
+        if row is None:
+            return
+        if self.nav.currentRow() != row:
+            self.nav.setCurrentRow(row)
         else:
-            self._on_nav_row_changed(index)
+            self._on_nav_row_changed(row)
         if focus:
             self.pages[index].focus_default()
 
@@ -952,6 +1003,15 @@ class MainWindow(QMainWindow):
 
     def status(self, message: str):
         self.status_label.setText(message)
+
+    def _update_radio_status(self) -> None:
+        if not hasattr(self, "radio_status_dot"):
+            return
+        state = "offline" if self.radio_info is None else "online"
+        self.radio_status_dot.setProperty("state", state)
+        self.radio_status_dot.setToolTip(
+            "Radio not identified" if state == "offline" else "Radio identified")
+        repolish(self.radio_status_dot)
 
     def _refresh_ports(self, preferred: str | None = None, *, announce: bool = True) -> None:
         current = preferred
@@ -1191,6 +1251,7 @@ class MainWindow(QMainWindow):
         else:
             self.radio_label.setText("Not connected")
             self.radio_label.setToolTip("Read from the radio to identify it (Ctrl+R)")
+        self._update_radio_status()
         self.overview.set_port_text(self._port())
 
     def _on_content_changed(self) -> None:
@@ -1440,7 +1501,7 @@ class MainWindow(QMainWindow):
             if section != last_section:
                 if last_section is not None:
                     row += 1
-                sec = QLabel(section.upper())
+                sec = QLabel(section)
                 sec.setObjectName("SectionTitle")
                 grid.addWidget(sec, row, 0, 1, 2)
                 row += 1
