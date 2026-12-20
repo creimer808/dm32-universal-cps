@@ -33,7 +33,7 @@ from .dialogs import (
     ChannelDialog, EncryptionKeyDialog, FieldError, RadioIdDialog,
     RotateKeyDialog, RxGroupDialog, ScanDialog, TalkGroupDialog, ZoneDialog,
 )
-from .theme import ui_scale
+from .theme import ThemeManager, ui_scale
 from .widgets import (
     ApplyBar, Cell, Column, DataTable, EmptyState, NoticeBar, SearchField,
     TableRow, icon_button, make_button, mono_font, repolish,
@@ -469,7 +469,7 @@ class OverviewPage(BasePage):
         hl = QVBoxLayout(hero)
         hl.setContentsMargins(24, 22, 24, 22)
         hl.setSpacing(10)
-        eyebrow = QLabel("GET STARTED")
+        eyebrow = QLabel("Get started")
         eyebrow.setObjectName("SectionTitle")
         hl.addWidget(eyebrow)
         hero_title = QLabel("Program your DM-32UV codeplug")
@@ -533,7 +533,7 @@ class OverviewPage(BasePage):
         rl = QVBoxLayout(self.recent_section)
         rl.setContentsMargins(14, 12, 14, 12)
         rl.setSpacing(6)
-        recent_title = QLabel("RECENT FILES")
+        recent_title = QLabel("Recent files")
         recent_title.setObjectName("SectionTitle")
         rl.addWidget(recent_title)
         self.recent_rows = QVBoxLayout()
@@ -555,7 +555,7 @@ class OverviewPage(BasePage):
         spl = QVBoxLayout(source_panel)
         spl.setContentsMargins(14, 12, 14, 12)
         spl.setSpacing(3)
-        source_label = QLabel("CODEPLUG")
+        source_label = QLabel("Codeplug")
         source_label.setObjectName("SectionTitle")
         spl.addWidget(source_label)
         self.file_title = QLabel("")
@@ -574,28 +574,35 @@ class OverviewPage(BasePage):
         cpl = QVBoxLayout(counts_panel)
         cpl.setContentsMargins(14, 12, 14, 12)
         cpl.setSpacing(8)
-        counts_title = QLabel("CONTENTS")
+        counts_title = QLabel("Contents")
         counts_title.setObjectName("SectionTitle")
         cpl.addWidget(counts_title)
         grid = QGridLayout()
         grid.setHorizontalSpacing(24)
         grid.setVerticalSpacing(4)
         self.stat_values: dict[str, QLabel] = {}
+        self.stat_buttons: dict[str, QPushButton] = {}
         labels = [
-            ("channels", "Channels"), ("zones", "Zones"),
-            ("scans", "Scan lists"), ("talkgroups", "Contacts"),
-            ("rxgroups", "RX group lists"), ("radioids", "Radio IDs"),
+            ("channels", "Channels", 1), ("zones", "Zones", 2),
+            ("scans", "Scan lists", 3), ("talkgroups", "Contacts", 4),
+            ("rxgroups", "RX group lists", 5), ("radioids", "Radio IDs", 6),
         ]
-        for i, (key, text) in enumerate(labels):
+        for i, (key, text, page_index) in enumerate(labels):
             row = i % 3
             col_pair = (i // 3) * 2
-            lab = QLabel(text)
-            lab.setObjectName("StatLabel")
+            btn = QPushButton(text)
+            btn.setObjectName("LinkButton")
+            btn.setFlat(True)
+            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setToolTip(f"Open {text}")
+            btn.clicked.connect(
+                lambda _checked=False, idx=page_index: self._open_page(idx))
             val = QLabel("—")
             val.setObjectName("StatValue")
             val.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-            grid.addWidget(lab, row, col_pair)
+            grid.addWidget(btn, row, col_pair)
             grid.addWidget(val, row, col_pair + 1)
+            self.stat_buttons[key] = btn
             self.stat_values[key] = val
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(3, 1)
@@ -607,12 +614,12 @@ class OverviewPage(BasePage):
         self.mid_layout.setContentsMargins(0, 0, 0, 0)
         self.mid_layout.setSpacing(12)
 
-        radio_card = QFrame()
-        radio_card.setObjectName("Panel")
-        rcl = QVBoxLayout(radio_card)
+        self.radio_card = QFrame()
+        self.radio_card.setObjectName("Panel")
+        rcl = QVBoxLayout(self.radio_card)
         rcl.setContentsMargins(14, 12, 14, 12)
         rcl.setSpacing(8)
-        radio_title = QLabel("RADIO")
+        radio_title = QLabel("Radio")
         radio_title.setObjectName("SectionTitle")
         rcl.addWidget(radio_title)
         radio_form = QFormLayout()
@@ -620,6 +627,7 @@ class OverviewPage(BasePage):
         radio_form.setHorizontalSpacing(12)
         radio_form.setVerticalSpacing(5)
         self.radio_labels: dict[str, QLabel] = {}
+        self.radio_rows: dict[str, tuple[QLabel, QLabel]] = {}
         for key, label in [("port", "Port"), ("model", "Model"),
                            ("firmware", "Firmware"), ("build", "Build date"),
                            ("dsp", "DSP version"), ("codeplug", "Codeplug range"),
@@ -627,21 +635,27 @@ class OverviewPage(BasePage):
                            ("contact_limit", "Contact capacity")]:
             l = QLabel(label)
             l.setObjectName("Muted")
-            v = QLabel("not connected")
+            v = QLabel("")
             v.setObjectName("FieldValue")
             v.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
             radio_form.addRow(l, v)
             self.radio_labels[key] = v
+            self.radio_rows[key] = (l, v)
         rcl.addLayout(radio_form)
+        self.radio_empty = QLabel("Read from a radio to see its details.")
+        self.radio_empty.setObjectName("HintLabel")
+        self.radio_empty.setWordWrap(True)
+        self.radio_empty.setVisible(False)
+        rcl.addWidget(self.radio_empty)
         rcl.addStretch(1)
-        self.mid_layout.addWidget(radio_card, 1)
+        self.mid_layout.addWidget(self.radio_card, 1)
 
         val_card = QFrame()
         val_card.setObjectName("Panel")
         vl = QVBoxLayout(val_card)
         vl.setContentsMargins(14, 12, 14, 12)
         vl.setSpacing(8)
-        val_title = QLabel("VALIDATION")
+        val_title = QLabel("Validation")
         val_title.setObjectName("SectionTitle")
         vl.addWidget(val_title)
         status_row = QHBoxLayout()
@@ -676,6 +690,11 @@ class OverviewPage(BasePage):
         self.stack.addWidget(self.summary_scroll)
         self._port_text = ""
         self._sync_welcome_actions()
+
+    def _open_page(self, index: int) -> None:
+        go = getattr(self.ctx, "go_to_page", None)
+        if callable(go):
+            go(index, focus=False)
 
     def _sync_welcome_actions(self) -> None:
         if self._port_text:
@@ -732,19 +751,38 @@ class OverviewPage(BasePage):
         self.stat_values["talkgroups"].setText(str(len(cp.talkgroups())))
         self.stat_values["rxgroups"].setText(str(len(cp.rxgroups())))
         self.stat_values["radioids"].setText(str(len(cp.radio_ids())))
-        self.radio_labels["port"].setText((info.port if info else meta.get("port")) or "—")
-        self.radio_labels["model"].setText((info.model if info else meta.get("model")) or "—")
-        self.radio_labels["firmware"].setText((info.firmware if info else meta.get("firmware")) or "—")
-        self.radio_labels["build"].setText((info.build_date if info else meta.get("build_date")) or "—")
-        self.radio_labels["dsp"].setText((info.dsp_version if info else meta.get("dsp_version")) or "—")
-        rng = info.codeplug_range if info else meta.get("codeplug_range")
-        self.radio_labels["codeplug"].setText(
-            f"{rng[0]:#08x} – {rng[1]:#08x}" if rng else "—")
-        crng = info.contacts_range if info else meta.get("contacts_range")
-        self.radio_labels["contacts"].setText(
-            f"{crng[0]:#08x} – {crng[1]:#08x}" if crng else "—")
-        limit = info.contact_limit if info else meta.get("contact_limit")
-        self.radio_labels["contact_limit"].setText(f"{limit:,}" if limit else "—")
+        if info is None:
+            for label_widget, value_widget in self.radio_rows.values():
+                label_widget.setVisible(False)
+                value_widget.setVisible(False)
+                value_widget.setText("")
+            self.radio_empty.setVisible(True)
+        else:
+            values = {
+                "port": info.port or meta.get("port") or "",
+                "model": info.model or meta.get("model") or "",
+                "firmware": info.firmware or meta.get("firmware") or "",
+                "build": info.build_date or meta.get("build_date") or "",
+                "dsp": info.dsp_version or meta.get("dsp_version") or "",
+            }
+            rng = info.codeplug_range or meta.get("codeplug_range")
+            values["codeplug"] = (
+                f"{rng[0]:#08x} – {rng[1]:#08x}" if rng else "")
+            crng = info.contacts_range or meta.get("contacts_range")
+            values["contacts"] = (
+                f"{crng[0]:#08x} – {crng[1]:#08x}" if crng else "")
+            limit = (info.contact_limit if info.contact_limit is not None
+                     else meta.get("contact_limit"))
+            values["contact_limit"] = f"{limit:,}" if limit else ""
+            any_known = False
+            for key, (label_widget, value_widget) in self.radio_rows.items():
+                text = values.get(key, "")
+                known = bool(text)
+                label_widget.setVisible(known)
+                value_widget.setVisible(known)
+                value_widget.setText(text)
+                any_known = any_known or known
+            self.radio_empty.setVisible(not any_known)
         issues = cp.validate()
         if issues:
             head = [f"{len(issues)} issue(s) found:"]
@@ -808,9 +846,10 @@ class ChannelsPage(BasePage):
         Column("Mode", width=64),
         Column("RX MHz", width=98, align=Qt.AlignmentFlag.AlignRight, mono=True),
         Column("TX MHz", width=98, align=Qt.AlignmentFlag.AlignRight, mono=True),
-        Column("Power", width=62),
-        Column("TX contact", width=116),
-        Column("Tones", width=108),
+        Column("Offset", width=86, align=Qt.AlignmentFlag.AlignRight, mono=True),
+        Column("Power", width=68),
+        Column("TX contact", width=90),
+        Column("Tones", width=70),
     ]
 
     details_toggled = Signal(bool)
@@ -898,7 +937,12 @@ class ChannelsPage(BasePage):
         self.inspector.revert_requested.connect(self._revert_inspector)
         self.inspector.hide_requested.connect(self._hide_details)
         self.inspector.dirty_changed.connect(self._inspector_dirty_changed)
+        self._theme_manager = ThemeManager.instance()
+        self._theme_manager.changed.connect(self._on_theme_changed)
         self._update_actions()
+
+    def _on_theme_changed(self) -> None:
+        self.refresh()
 
     def _build_more_button(self) -> QToolButton:
         from PySide6.QtWidgets import QMenu
@@ -975,10 +1019,20 @@ class ChannelsPage(BasePage):
         tgs = cp.talkgroups()
         needle = self.search.text().strip().casefold() if self.search is not None else ""
         rows: list[TableRow] = []
+        colors = ThemeManager.instance().colors()
         for c in channels:
             if needle and needle not in c.name.casefold() and needle not in str(c.number):
                 continue
             mode_label = CHANNEL_MODES[c.mode] if c.mode < len(CHANNEL_MODES) else str(c.mode)
+            mode_color = colors["mode_digital"] if c.digital else colors["mode_analog"]
+            if c.tx_hz is None or c.rx_hz is None or c.tx_hz == c.rx_hz:
+                offset_label = "Simplex"
+                offset_sort = None
+            else:
+                delta = c.tx_hz - c.rx_hz
+                sign = "+" if delta > 0 else "\u2212"
+                offset_label = f"{sign}{abs(delta) / 1e6:.3f}"
+                offset_sort = delta
             tg = tgs.get(c.tx_contact)
             if c.digital and tg:
                 contact_label = f"{c.tx_contact}: {tg.name}"
@@ -997,9 +1051,10 @@ class ChannelsPage(BasePage):
             rows.append(TableRow(c.number, [
                 Cell(str(c.number), sort=c.number),
                 Cell(c.name or "—", sort=c.name.casefold(), tooltip=c.name or None),
-                Cell(mode_label, sort=mode_label),
+                Cell(mode_label, sort=mode_label, color=mode_color),
                 Cell(f"{c.rx_hz / 1e6:.5f}" if c.rx_hz else "—", sort=c.rx_hz or 0),
                 Cell(f"{c.tx_hz / 1e6:.5f}" if c.tx_hz else "—", sort=c.tx_hz or 0),
+                Cell(offset_label, sort=offset_sort),
                 Cell(POWER_LEVELS[c.power] if c.power < 3 else "?", sort=c.power),
                 Cell(contact_label, sort=c.tx_contact if c.digital else 0,
                      tooltip=contact_tip),
@@ -2731,7 +2786,7 @@ class KeysPage(BasePage):
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(8)
         for col, text in enumerate(("Key", "Short press", "Long press")):
-            lab = QLabel(text.upper())
+            lab = QLabel(text)
             lab.setObjectName("SectionTitle")
             grid.addWidget(lab, 0, col)
         self.key_cbs: list[tuple[QComboBox, QComboBox]] = []

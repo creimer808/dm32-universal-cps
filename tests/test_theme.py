@@ -90,6 +90,8 @@ class ThemeEngineTests(unittest.TestCase):
             ("warning_text", "warning_bg", 4.5),
             ("focus", "input", 3.0),
             ("border_strong", "input", 3.0),
+            ("mode_digital", "surface", 4.5),
+            ("mode_analog", "surface", 4.5),
         ]
         for scheme in BUILTIN_SCHEMES:
             for base in ("light", "dark"):

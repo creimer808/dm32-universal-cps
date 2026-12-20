@@ -14,7 +14,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtCore import QSettings, Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QDialogButtonBox, QLabel, QMessageBox
+from PySide6.QtWidgets import (
+    QAbstractItemView, QApplication, QDialog, QDialogButtonBox, QLabel, QMessageBox,
+    QSizePolicy,
+)
 
 from dm32cps.encoding import parse_mhz
 from dm32cps.gui.app import apply_theme
@@ -331,6 +334,28 @@ class WorkflowTests(_WindowTestCase):
         self.assertEqual(page.selected_key(), 3)
         self.assertEqual(page.table.item(2, 3).text(), bytes(range(16)).hex())
 
+    def test_channel_offset_column(self):
+        cp = _make_codeplug()
+        channel = cp.get_channel(4)
+        channel.rx_hz = parse_mhz("447.10000")
+        channel.tx_hz = parse_mhz("442.10000")
+        cp._write_channel(channel)
+        cp.original = {tag: bytes(page) for tag, page in cp.pages.items()}
+        w = self.make_window(cp=cp)
+        w.go_to_page(1, focus=False)
+        self.app.processEvents()
+        page = w.channels_page
+        headers = [page.table.horizontalHeaderItem(i).text()
+                   for i in range(page.table.columnCount())]
+        offset_idx = headers.index("Offset")
+        self.assertEqual(offset_idx, headers.index("TX MHz") + 1)
+        self.assertEqual(page.table.editTriggers(),
+                         QAbstractItemView.EditTrigger.NoEditTriggers)
+        rows = {page.table.item(r, 1).text(): r for r in range(page.table.rowCount())}
+        self.assertEqual(page.table.item(rows["2M simplex"], offset_idx).text(), "Simplex")
+        self.assertEqual(page.table.item(rows["W0IKN"], offset_idx).text(), "+0.600")
+        self.assertEqual(page.table.item(rows["EmFreq"], offset_idx).text(), "\u22125.000")
+
     def test_talk_group_selection_survives_refresh(self):
         cp = _make_codeplug()
         w = self.make_window(cp=cp)
@@ -384,23 +409,101 @@ class DesktopConventionTests(_WindowTestCase):
         self.assertEqual(w.page_actions[9].shortcut(), QKeySequence("Ctrl+0"))
         self.assertEqual(w.page_actions[10].shortcut(), QKeySequence("Ctrl+Shift+L"))
 
+    def test_toolbar_groups(self):
+        w = self.make_window(cp=_make_codeplug())
+        actions = w.toolbar.actions()
+        self.assertIs(actions[0], w.act_open)
+        self.assertIs(actions[1], w.act_save)
+        self.assertTrue(actions[2].isSeparator())
+        self.assertIs(actions[3], w.act_undo)
+        spacer_widget = w.toolbar.widgetForAction(actions[4])
+        self.assertIsNotNone(spacer_widget)
+        self.assertEqual(spacer_widget.sizePolicy().horizontalPolicy(),
+                         QSizePolicy.Policy.Expanding)
+        self.assertIs(actions[5], w.act_read)
+        self.assertIs(actions[6], w.act_write)
+        self.assertNotIn(w.act_validate, actions)
+        self.assertIsNone(w.toolbar.widgetForAction(w.act_validate))
+        write_btn = w.toolbar.widgetForAction(w.act_write)
+        self.assertEqual(write_btn.objectName(), "PrimaryToolButton")
+
+        menus = {a.text().replace("&", ""): a.menu() for a in w.menuBar().actions()}
+        self.assertIn(w.act_validate, menus["Edit"].actions())
+        self.assertIn(w.act_validate, menus["Radio"].actions())
+        self.assertEqual(w.act_validate.shortcut(), QKeySequence("F7"))
+
+    def test_nav_groups(self):
+        w = self.make_window(cp=_make_codeplug())
+        items = [w.nav.item(i) for i in range(w.nav.count())]
+        texts = [item.text() for item in items]
+        for header in ("Codeplug", "Radio", "Tools"):
+            item = items[texts.index(header)]
+            self.assertFalse(bool(item.flags() & Qt.ItemFlag.ItemIsSelectable))
+            self.assertFalse(bool(item.flags() & Qt.ItemFlag.ItemIsEnabled))
+        self.assertLess(texts.index("Codeplug"), texts.index("Overview"))
+        self.assertLess(texts.index("Radio"), texts.index("Radio Settings"))
+        self.assertLess(texts.index("Tools"), texts.index("Serial Log"))
+        expected_shortcuts = [
+            "Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4", "Ctrl+5",
+            "Ctrl+6", "Ctrl+7", "Ctrl+8", "Ctrl+9", "Ctrl+0",
+            "Ctrl+Shift+L",
+        ]
+        for index, shortcut in enumerate(expected_shortcuts):
+            self.assertEqual(w.page_actions[index].shortcut(), QKeySequence(shortcut))
+            w.go_to_page(index, focus=False)
+            self.app.processEvents()
+            self.assertEqual(w.stack.currentIndex(), index)
+        for header in ("Codeplug", "Radio", "Tools"):
+            row = texts.index(header)
+            w.nav.setCurrentRow(row)
+            self.app.processEvents()
+            self.assertNotEqual(w._current_page().page_name, header)
+        w.act_nav_pane.trigger()
+        self.app.processEvents()
+        for header in ("Codeplug", "Radio", "Tools"):
+            self.assertTrue(w.nav.item(texts.index(header)).isHidden())
+        w.act_nav_pane.trigger()
+        self.app.processEvents()
+
+    def test_overview_hides_unknown_radio_rows(self):
+        w = self.make_window(cp=_make_codeplug())
+        w.go_to_page(0, focus=False)
+        self.app.processEvents()
+        overview = w.overview
+        visible_texts = [label.text() for label in overview.findChildren(QLabel)
+                         if label.isVisible()]
+        self.assertNotIn("—", visible_texts)
+        self.assertIn("Read from a radio to see its details.", visible_texts)
+        for label in overview.radio_labels.values():
+            self.assertFalse(label.isVisible())
+        self.assertIsNone(w.radio_info)
+        contents = {btn.text(): btn for btn in overview.findChildren(type(w.overview.read_btn))
+                    if btn.objectName() == "LinkButton"}
+        contents["Channels"].click()
+        self.app.processEvents()
+        self.assertEqual(w.stack.currentIndex(), 1)
+
     def test_navigation_and_details_toggle(self):
         w = self.make_window(cp=_make_codeplug())
         w.go_to_page(1, focus=False)
         self.app.processEvents()
         self.assertFalse(w._nav_collapsed)
         self.assertTrue(w.channels_page.details_visible())
+        channels_row = next(
+            row for row in range(w.nav.count())
+            if w.nav.item(row).text() == "Channels"
+        )
         w.act_nav_pane.trigger()
         self.app.processEvents()
         self.assertTrue(w._nav_collapsed)
         self.assertEqual(w.sidebar.width(), 52)
-        self.assertEqual(w.nav.item(1).text(), "")
-        self.assertIn("Channels", w.nav.item(1).toolTip())
+        self.assertEqual(w.nav.item(channels_row).text(), "")
+        self.assertIn("Channels", w.nav.item(channels_row).toolTip())
         w.act_nav_pane.trigger()
         self.app.processEvents()
         self.assertFalse(w._nav_collapsed)
         self.assertEqual(w.sidebar.width(), 212)
-        self.assertEqual(w.nav.item(1).text(), "Channels")
+        self.assertEqual(w.nav.item(channels_row).text(), "Channels")
 
         w.act_details.trigger()
         self.app.processEvents()
