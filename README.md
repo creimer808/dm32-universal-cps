@@ -5,11 +5,20 @@ handheld, built by reverse engineering the official Windows **DMR CPS v1.60**
 package with [REA](https://github.com/morluto/rea) and testing against real
 hardware.
 
-![Dashboard](docs/screenshots/dashboard.png)
+![Overview (dark)](docs/screenshots/dashboard.png)
+
+![Channels (light)](docs/screenshots/channels-light.png)
 
 ## Features
 
-- **Desktop GUI** (PySide6) with a dark, keyboard-friendly layout.
+- **Desktop GUI** (PySide6) with a keyboard-friendly layout:
+  - Light, Dark or Follow-system appearance and six built-in color schemes;
+    make your own scheme from any accent color and import/export it as a
+    JSON file (**Edit → Preferences…**, `Ctrl+,`).
+  - Plain-English help on every field (hover a field or its label) and a
+    searchable **Help → DMR Basics…** glossary for color codes, time slots,
+    talk groups, RX group lists, tones, offsets and more. Experienced users
+    can turn field help off in **Help → Show Field Help** or Preferences.
 - **Radio read / write / snapshots** over the USB programming cable (CH340,
   FTDI, CP210x — anything that creates `/dev/ttyUSB*` or `/dev/ttyACM*`):
   - Read the codeplug from the radio (identify, scan pages, read, validate).
@@ -107,8 +116,15 @@ launcher after `install.sh`.
 ### Desktop interface
 
 The PySide6 window uses a standard menu bar (**File**, **Edit**, **Radio**,
-**View**, **Help**) and a compact icon toolbar that collapse to icons-only on
-narrow windows.
+**View**, **Help**) and a toolbar with file actions on the left and the radio
+actions (**Read from Radio**, **Write to Radio**) on the right; it collapses to
+icons on narrow windows. The sidebar shows the radio connection state and
+serial port above the page list, grouped into *Codeplug*, *Radio* and *Tools*.
+
+- **Overview** lists what the codeplug contains (click a row to open that
+  page), the radio's details once it has been read, and validation results.
+- The **Channels** table colors the Mode column (Digital/Analog) and shows
+  the repeater offset (`Simplex`, `+0.600`, `−5.000`).
 
 - **Channels** is a list-and-inspector workspace: select a channel to edit its
   fields on the right without reopening a dialog, or use **Edit in dialog…**
@@ -150,6 +166,7 @@ Keyboard shortcuts (also listed in **Help → Keyboard Shortcuts**, `F1`):
 | Toggle navigation pane / channel details | `F9` / `F6` |
 | Pages: Overview, Channels, Zones, Scan Lists, Talk Groups, RX Groups, Radio IDs, Encryption, Settings, Key Functions | `Ctrl+1` … `Ctrl+9`, `Ctrl+0` |
 | Serial Log | `Ctrl+Shift+L` |
+| Preferences | `Ctrl+,` |
 | Keyboard shortcuts / Quit | `F1` / `Ctrl+Q` |
 
 `Ctrl+W` is kept as **Write to Radio** for compatibility with this project's
