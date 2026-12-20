@@ -3,8 +3,9 @@
 ![Status: Beta / Pre-release](https://img.shields.io/badge/status-beta%20%2F%20pre--release-orange)
 ![Version: v0.1.0](https://img.shields.io/badge/version-v0.1.0-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+![Built with AI Assistance](https://img.shields.io/badge/built%20with-AI%20assistance-lightgrey)
 
-> **Beta / Pre-release (`v0.1.0`):** DM32-CPS is in active early beta. Always read your radio and save a full-page `.dm32bak` backup before writing a codeplug or flashing firmware. Cross-platform builds (Windows, macOS, Linux) are newly introduced—bug reports and hardware test reports are welcome!
+> **Beta / Pre-release (`v0.1.0`):** DM32-CPS is in active early beta and was **built with AI assistance**. Always read your radio and save a full-page `.dm32bak` backup before writing a codeplug or flashing firmware. Cross-platform builds (Windows, macOS, Linux) are newly introduced—bug reports and hardware test reports are welcome!
 
 A cross-platform programmer (CPS) for **Linux, Windows, and macOS** supporting the **Baofeng DM-32UV / DP570UV** DMR handheld radio. Built by reverse engineering the official Windows **DMR CPS v1.60** package and verifying against real hardware.
 
