@@ -651,22 +651,97 @@ class DialogAndTaskTests(_WindowTestCase):
         self.assertEqual(dlg.result(), QDialog.DialogCode.Accepted)
         self.assertEqual(dlg.channel.name, "Test")
 
-    def test_write_confirm_names_count_and_defaults_to_cancel(self):
-        plan = WritePlan(items=[
-            WritePlanItem(0x12, 0x1000, b"\x00" * 4096, "update"),
-            WritePlanItem(0x44, 0x5000, b"\x00" * 4096, "new"),
-        ])
-        dlg = WriteConfirmDialog(None, plan)
+    def test_write_confirm_shows_source_pending_warning_and_defaults_to_cancel(self):
+        dlg = WriteConfirmDialog(
+            None,
+            source_label="demo.data (modified)",
+            port_label="/dev/ttyUSB0",
+            pending_pages=["Channels"],
+        )
         buttons = dlg.findChildren(QDialogButtonBox)
         self.assertTrue(buttons)
         box = buttons[0]
         ok_btn = box.button(QDialogButtonBox.StandardButton.Ok)
         cancel_btn = box.button(QDialogButtonBox.StandardButton.Cancel)
-        self.assertEqual(ok_btn.text(), "Write 2 pages")
+        self.assertEqual(ok_btn.text(), "Write to Radio")
         self.assertTrue(cancel_btn.isDefault())
         self.assertFalse(ok_btn.isDefault())
         labels = [w.text() for w in dlg.findChildren(QLabel)]
-        self.assertTrue(any("2 page(s)" in text for text in labels))
+        self.assertTrue(any("demo.data (modified)" in text and "/dev/ttyUSB0" in text for text in labels))
+        self.assertTrue(any("Unapplied form edits in Channels" in text for text in labels))
+
+    def test_write_radio_cancels_before_touching_radio(self):
+        from unittest import mock
+
+        w = self.make_window(cp=_make_codeplug())
+        with (
+            mock.patch.object(WriteConfirmDialog, "exec", return_value=0) as exec_mock,
+            mock.patch("dm32cps.gui.main_window.Dm32Radio") as radio_cls,
+        ):
+            w.write_radio()
+        exec_mock.assert_called_once()
+        radio_cls.assert_not_called()
+        self.assertIsNone(w.task)
+        self.assertIn("cancelled", w.status_label.text().lower())
+
+    def test_write_radio_confirms_once_and_writes_in_single_pass(self):
+        from unittest import mock
+        from dm32cps.radio import RadioInfo
+
+        w = self.make_window(cp=_make_codeplug())
+        fake_radio = mock.MagicMock()
+        fake_radio.identify.return_value = RadioInfo(
+            port="/dev/ttyUSB0", model="DP570UV", firmware="DM32.01.L01.048"
+        )
+        plan = WritePlan(items=[
+            WritePlanItem(0x12, 0x1000, b"\x00" * 4096, "update"),
+            WritePlanItem(0x44, 0x5000, b"\x00" * 4096, "new"),
+        ])
+
+        with (
+            mock.patch.object(WriteConfirmDialog, "exec", return_value=1) as exec_mock,
+            mock.patch("dm32cps.gui.main_window.Dm32Radio", return_value=fake_radio) as radio_cls,
+            mock.patch("dm32cps.gui.main_window.write_codeplug_to_radio", return_value=plan) as write_fn,
+            mock.patch.object(QMessageBox, "information") as info_box,
+        ):
+            w.write_radio()
+            task = w.task
+            self.assertIsNotNone(task)
+            self.assertTrue(task.wait(5000))
+            self.app.processEvents()
+
+        exec_mock.assert_called_once()
+        radio_cls.assert_called_once()
+        fake_radio.identify.assert_called_once_with(writing=True, password=None)
+        fake_radio.enter_program_mode.assert_called_once()
+        write_fn.assert_called_once()
+        fake_radio.close.assert_called_once()
+        info_box.assert_called_once()
+        self.assertIn("2 page(s)", info_box.call_args.args[2])
+
+    def test_write_radio_reports_when_radio_already_matches(self):
+        from unittest import mock
+        from dm32cps.radio import RadioInfo
+
+        w = self.make_window(cp=_make_codeplug())
+        fake_radio = mock.MagicMock()
+        fake_radio.identify.return_value = RadioInfo(port="/dev/ttyUSB0", model="DP570UV")
+        empty_plan = WritePlan(items=[])
+
+        with (
+            mock.patch.object(WriteConfirmDialog, "exec", return_value=1),
+            mock.patch("dm32cps.gui.main_window.Dm32Radio", return_value=fake_radio),
+            mock.patch("dm32cps.gui.main_window.write_codeplug_to_radio", return_value=empty_plan),
+            mock.patch.object(QMessageBox, "information") as info_box,
+        ):
+            w.write_radio()
+            task = w.task
+            self.assertIsNotNone(task)
+            self.assertTrue(task.wait(5000))
+            self.app.processEvents()
+
+        info_box.assert_called_once()
+        self.assertIn("already matches", info_box.call_args.args[2].lower())
 
     def test_task_cancellation_reports_cancelled_not_failed(self):
         events = []

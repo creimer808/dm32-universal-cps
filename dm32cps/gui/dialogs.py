@@ -25,9 +25,7 @@ from ..model import (
     Channel, EncryptionKey, RadioId, RxGroup, ScanList, TalkGroup, Zone,
 )
 from . import fieldhelp
-from .widgets import (
-    Cell, Column, DataTable, SearchField, TableRow, make_button, mono_font,
-)
+from .widgets import SearchField, make_button, mono_font
 
 
 def _combo(items: list[str], current: int = 0) -> QComboBox:
@@ -1404,50 +1402,50 @@ class RadioIdDialog(QDialog):
 
 
 class WriteConfirmDialog(QDialog):
-    def __init__(self, parent, plan):
+    def __init__(
+        self,
+        parent,
+        *,
+        source_label: str,
+        port_label: str,
+        pending_pages: tuple[str, ...] | list[str] = (),
+    ):
         super().__init__(parent)
-        self.plan = plan
-        count = len(plan.items)
-        self.setWindowTitle("Write codeplug to radio")
-        self.setMinimumSize(520, 420)
-        _fit_dialog(self, 620, 520)
+        self.setWindowTitle("Write to Radio")
+        self.setMinimumSize(460, 220)
+        _fit_dialog(self, 520, 290 if pending_pages else 250)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(10)
         lay.addWidget(_dialog_header(
-            "Confirm write to radio",
-            plan.summary(),
+            "Write current codeplug to radio?",
+            f"Codeplug: {source_label}  •  Port: {port_label}",
         ))
         info = QLabel(
-            "Only pages that differ from the radio are written. Each page is read back "
-            "and compared after writing; calibration pages are never touched."
+            "Only pages that differ from the radio will be written. Each written page is "
+            "read back and verified, and calibration pages are never touched."
         )
         info.setObjectName("HintLabel")
         info.setWordWrap(True)
         lay.addWidget(info)
-        table = DataTable([
-            Column("Tag", width=100, mono=True),
-            Column("Address", width=130, mono=True),
-            Column("Change", stretch=True),
-        ])
-        rows = [
-            TableRow(key=i, cells=[
-                Cell(f"0x{item.tag:02x}"),
-                Cell(f"0x{item.address:06x}"),
-                Cell("Update existing page" if item.kind == "update" else "Write new page"),
-            ])
-            for i, item in enumerate(plan.items)
-        ]
-        table.set_rows(rows, selected_key=None)
-        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        lay.addWidget(table, 1)
+        if pending_pages:
+            pending_frame = QFrame()
+            pending_frame.setObjectName("WarningCallout")
+            pl = QHBoxLayout(pending_frame)
+            pl.setContentsMargins(10, 8, 10, 8)
+            pending_lbl = QLabel(
+                "Unapplied form edits in " + ", ".join(pending_pages)
+                + " will not be written. Cancel and click Apply changes first to include them."
+            )
+            pending_lbl.setWordWrap(True)
+            pl.addWidget(pending_lbl)
+            lay.addWidget(pending_frame)
         warning_frame = QFrame()
         warning_frame.setObjectName("WarningCallout")
         wl = QHBoxLayout(warning_frame)
         wl.setContentsMargins(10, 8, 10, 8)
         warn = QLabel(
-            "Keep the radio powered on and the cable connected while writing. "
-            "Do not disconnect or power off the radio until verification finishes. "
+            "Keep the radio powered on and the cable connected until writing finishes. "
             "This program is unofficial and comes with no warranty. Each Read from "
             "Radio saves a snapshot you can restore with File → Open Snapshot."
         )
@@ -1457,7 +1455,7 @@ class WriteConfirmDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok
                                    | QDialogButtonBox.StandardButton.Cancel)
         ok = buttons.button(QDialogButtonBox.StandardButton.Ok)
-        ok.setText(f"Write {count} page{'s' if count != 1 else ''}" if count else "Write")
+        ok.setText("Write to Radio")
         cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
         cancel.setText("Cancel")
         # Safe default: Enter cancels rather than starting a radio write.

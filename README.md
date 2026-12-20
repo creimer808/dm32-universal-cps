@@ -84,7 +84,7 @@ Or install desktop menu entries and `~/.local/bin` launchers (`dm32cps` and `dm3
 1. Connect the programming cable, turn the radio on, and click **Read from Radio** (`Ctrl+R`). A backup snapshot is saved automatically in `~/.local/share/dm32cps/snapshots/`.
 2. Edit channels, zones, contacts, and settings across the sidebar pages.
 3. Save your work as a `.data` file (`Ctrl+S`) or drag any `.data` file onto the window to open it.
-4. Click **Write to Radio** (`Ctrl+W`). Review the diff plan, confirm, and wait for per-page read-back verification.
+4. Click **Write to Radio** (`Ctrl+W`), confirm, and wait for changed pages to be written and verified.
 5. Need to roll back? Choose **File → Open Snapshot…**, pick the earlier snapshot, and write it back.
 
 ## Walkthrough & configuration guide

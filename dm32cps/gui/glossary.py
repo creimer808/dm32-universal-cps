@@ -185,8 +185,8 @@ GLOSSARY: list[tuple[str, str]] = [
         "Read → Edit → Write workflow",
         "DM32-CPS works on a local copy of the codeplug: Read from Radio "
         "downloads it and saves a snapshot, you edit channels and settings "
-        "here, then Write to Radio compares pages, asks for confirmation and "
-        "verifies each page read back. Changes are not sent to the radio "
+        "here, then Write to Radio asks for confirmation, writes only changed "
+        "pages, and verifies each page read back. Changes are not sent to the "
         "until you write, and Write never touches calibration pages. Keep a "
         "saved .data file as a backup.",
     ),

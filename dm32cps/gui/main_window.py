@@ -23,8 +23,8 @@ from .. import APP_NAME, __version__, protocol as p
 from ..backup import read_full_backup
 from ..codec import Codeplug
 from ..image import (
-    execute_write_plan, load_data_file, plan_write, read_codeplug_from_radio,
-    save_data_file, write_codeplug_to_radio,
+    load_data_file, read_codeplug_from_radio, save_data_file,
+    write_codeplug_to_radio,
 )
 from ..radio import (
     Dm32Radio, RadioInfo, available_ports, default_port_placeholder,
@@ -74,7 +74,7 @@ SHORTCUT_ROWS = [
     ("Edit", "F7", "Validate codeplug"),
     ("Edit", "Ctrl+Enter", "Apply changes in channel editor"),
     ("Radio", "Ctrl+R", "Read from radio"),
-    ("Radio", "Ctrl+W", "Write to radio (plan and confirm)"),
+    ("Radio", "Ctrl+W", "Write to radio"),
     ("Radio", "F5", "Rescan serial ports"),
     ("View", "F9", "Toggle navigation pane"),
     ("View", "F6", "Toggle channel details pane"),
@@ -244,7 +244,7 @@ class MainWindow(QMainWindow):
         self.act_read = self._make_action("Read from Radio", "Ctrl+R", self.read_radio, "read",
                                           "Download the codeplug from the connected radio (Ctrl+R)")
         self.act_write = self._make_action("Write to Radio…", "Ctrl+W", self.write_radio, "write",
-                                           "Compare pages, confirm, then write and verify (Ctrl+W)")
+                                           "Confirm and write changed pages to the radio (Ctrl+W)")
         self.act_open_snapshot = self._make_action(
             "Open Snapshot…", None, self.open_snapshot_dialog, "backup",
             "Open a copy saved automatically when you read the radio; write it back to restore")
@@ -1845,30 +1845,34 @@ class MainWindow(QMainWindow):
             cancellable=True,
         )
 
+    def _write_source_label(self) -> str:
+        if self.path:
+            label = os.path.basename(self.path)
+        elif self.codeplug is not None and self.codeplug.meta.get("source") == "radio":
+            label = "Radio codeplug"
+        else:
+            label = "Unsaved codeplug"
+        if self.codeplug is not None and self.codeplug.changed_pages():
+            label += " (modified)"
+        return label
+
     def write_radio(self):
         if self.codeplug is None or self._is_busy():
             return
         pending = self._pending_page_names()
-        if pending:
-            box = QMessageBox(self)
-            box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle("Unapplied edits")
-            box.setText("Some edits have not been applied to the codeplug.")
-            box.setInformativeText(
-                "Unapplied form edits in " + ", ".join(pending)
-                + " will not be written. Apply them by clicking Apply changes first."
-            )
-            proceed = box.addButton("Write Current Codeplug", QMessageBox.ButtonRole.DestructiveRole)
-            cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
-            box.setDefaultButton(cancel)
-            box.setEscapeButton(cancel)
-            box.exec()
-            if box.clickedButton() is not proceed:
-                self.status("Write cancelled; nothing was sent.")
-                return
-        self._write_plan_start(None)
+        port_label = self._port() or "auto-detect"
+        dlg = WriteConfirmDialog(
+            self,
+            source_label=self._write_source_label(),
+            port_label=port_label,
+            pending_pages=pending,
+        )
+        if not dlg.exec():
+            self.status("Write cancelled; nothing was sent.")
+            return
+        self._write_radio_start(None)
 
-    def _write_plan_start(self, password):
+    def _write_radio_start(self, password):
         cp = self.codeplug.copy()
 
         def work(progress, trace):
@@ -1877,7 +1881,7 @@ class MainWindow(QMainWindow):
             try:
                 info = radio.identify(writing=True, password=password)
                 radio.enter_program_mode()
-                plan = plan_write(radio, cp, progress=progress)
+                plan = write_codeplug_to_radio(radio, cp, progress=progress)
                 return plan, info
             finally:
                 radio.close()
@@ -1887,45 +1891,11 @@ class MainWindow(QMainWindow):
             self.radio_info = info
             self.refresh_all()
             if not plan.items:
-                QMessageBox.information(
-                    self, "Write to radio",
-                    "The radio already matches this codeplug. Nothing to write.",
-                )
-                self.status("Radio already matches the codeplug.")
+                msg = "The radio already matches this codeplug. Nothing needed to be written."
+                self.status(msg)
+                self.log_page.append(msg)
+                QMessageBox.information(self, "Write complete", msg)
                 return
-            if not WriteConfirmDialog(self, plan).exec():
-                self.status("Write cancelled; nothing was sent.")
-                self.log_page.append("Write cancelled after plan preview")
-                return
-            self._write_execute_start(password)
-
-        self._run_task(
-            work, done, f"Checking radio pages on {self._port()}…",
-            operation_title="Check radio pages",
-            failure_note="Nothing was written to the radio.",
-            retry={"writing": True, "fn": self._write_plan_start},
-            cancellable=True,
-        )
-
-    def _write_execute_start(self, password):
-        cp = self.codeplug.copy()
-
-        def work(progress, trace):
-            port = self._port()
-            radio = Dm32Radio(port, trace=trace, progress=progress)
-            try:
-                info = radio.identify(writing=True, password=password)
-                radio.enter_program_mode()
-                plan = plan_write(radio, cp, progress=progress)
-                execute_write_plan(radio, plan, progress=progress)
-                return plan, info
-            finally:
-                radio.close()
-
-        def done(result):
-            plan, info = result
-            self.radio_info = info
-            self.refresh_all()
             msg = f"Wrote and verified {len(plan.items)} page(s) to the radio."
             self.status(msg)
             self.log_page.append(msg)
@@ -1935,14 +1905,13 @@ class MainWindow(QMainWindow):
             )
 
         self._run_task(
-            work, done, f"Writing to {self._port()}…",
+            work, done, f"Writing to {self._port() or 'radio'}…",
             operation_title="Write to radio",
             failure_note=(
                 "The codeplug in this window is unchanged. The radio may be partially "
-                "written — reconnect and use Write to Radio… again to compare pages "
-                "and finish."
+                "written — reconnect and run Write to Radio… again to finish."
             ),
-            retry={"writing": True, "fn": self._write_execute_start},
+            retry={"writing": True, "fn": self._write_radio_start},
             cancellable=False,
         )
 
